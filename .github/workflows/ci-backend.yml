@@ -100,23 +100,34 @@ jobs:
         # Fails loudly here instead of letting the integration tests skip on an unreachable DB.
         run: |
           python - <<'EOF'
+          import sys
           import psycopg
-          with psycopg.connect(
-              "postgresql://eifozol:eifozol-ci@127.0.0.1:5432/eifozol", connect_timeout=10
-          ) as conn:
-              for ext in ("timescaledb", "postgis", "pg_trgm"):
-                  conn.execute(f"CREATE EXTENSION IF NOT EXISTS {ext}")
-              rows = conn.execute(
-                  "SELECT extname, extversion FROM pg_extension ORDER BY extname"
-              ).fetchall()
-              print(rows)
-              # Hebrew trigram search needs a UTF-8 ctype in the timescaledb-ha image (the
-              # same image the server runs). An empty array means /v1/search cannot work.
-              ctype = conn.execute("SHOW lc_ctype").fetchone()[0]
-              trgm = conn.execute("SELECT show_trgm('חלב')").fetchone()[0]
-              print("lc_ctype:", ctype, "show_trgm:", trgm)
-              if not any("ח" in t for t in trgm):
-                  raise SystemExit(f"pg_trgm drops Hebrew letters (lc_ctype={ctype}): {trgm}")
+
+          def fail(msg):
+              # Annotations are readable without signing in to GitHub; step logs are not.
+              print(f"::error title=Database extensions::{msg}".replace("\n", "%0A"))
+              sys.exit(1)
+
+          try:
+              with psycopg.connect(
+                  "postgresql://eifozol:eifozol-ci@127.0.0.1:5432/eifozol", connect_timeout=10
+              ) as conn:
+                  for ext in ("timescaledb", "postgis", "pg_trgm"):
+                      conn.execute(f"CREATE EXTENSION IF NOT EXISTS {ext}")
+                  rows = conn.execute(
+                      "SELECT extname, extversion FROM pg_extension ORDER BY extname"
+                  ).fetchall()
+                  print(rows)
+                  # Hebrew trigram search needs a UTF-8 ctype in the timescaledb-ha image (the
+                  # same image the server runs). An empty array means /v1/search cannot work.
+                  ctype = conn.execute("SHOW lc_ctype").fetchone()[0]
+                  collate = conn.execute("SHOW lc_collate").fetchone()[0]
+                  trgm = conn.execute("SELECT show_trgm('חלב')").fetchone()[0]
+                  print("lc_ctype:", ctype, "lc_collate:", collate, "show_trgm:", trgm)
+                  if not any("ח" in t for t in trgm):
+                      fail(f"pg_trgm drops Hebrew letters (lc_ctype={ctype}, lc_collate={collate}): {trgm}")
+          except Exception as exc:  # noqa: BLE001
+              fail(f"{type(exc).__name__}: {exc}")
           EOF
 
       - name: Ruff (backend)

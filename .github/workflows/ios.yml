@@ -55,7 +55,11 @@ jobs:
             -derivedDataPath build/sim \
             CODE_SIGNING_ALLOWED=NO \
             | tee build-sim.log | grep -E "error:|warning: .*(deprecated|unavailable)|BUILD (SUCCEEDED|FAILED)" || true
-          grep -q "BUILD SUCCEEDED" build-sim.log
+          if ! grep -q "BUILD SUCCEEDED" build-sim.log; then
+            MSG=$(grep -E "error:|failed|Fatal" build-sim.log | sed -E "s#^.*/ios/##" | sort -u | head -60 | sed "s/%/%25/g" | awk '{printf "%s%%0A", $0}') || true
+            echo "::error title=Simulator build failed::$MSG"
+            exit 1
+          fi
 
       - name: Build for device (unsigned, Release)
         env:
@@ -87,7 +91,11 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             CODE_SIGN_ENTITLEMENTS="" \
             | tee build-device.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
-          grep -q "BUILD SUCCEEDED" build-device.log
+          if ! grep -q "BUILD SUCCEEDED" build-device.log; then
+            MSG=$(grep -E "error:|failed|Fatal" build-device.log | sed -E "s#^.*/ios/##" | sort -u | head -60 | sed "s/%/%25/g" | awk '{printf "%s%%0A", $0}') || true
+            echo "::error title=Device build failed::$MSG"
+            exit 1
+          fi
 
       - name: Package IPA
         run: |
@@ -138,7 +146,11 @@ jobs:
             -derivedDataPath build/test \
             CODE_SIGNING_ALLOWED=NO \
             | tee build-test.log | grep -E "error:|Test Case .* (passed|failed)|Executed|TEST (SUCCEEDED|FAILED)" || true
-          grep -q "TEST SUCCEEDED" build-test.log
+          if ! grep -q "TEST SUCCEEDED" build-test.log; then
+            MSG=$(grep -E "error:|failed|Fatal" build-test.log | sed -E "s#^.*/ios/##" | sort -u | head -60 | sed "s/%/%25/g" | awk '{printf "%s%%0A", $0}') || true
+            echo "::error title=Unit tests failed::$MSG"
+            exit 1
+          fi
 
       - name: Upload build logs
         if: always()
