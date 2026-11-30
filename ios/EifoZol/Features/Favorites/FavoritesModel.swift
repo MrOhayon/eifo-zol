@@ -42,8 +42,9 @@ final class FavoritesModel {
         if !hasLoadedOnce, favorites.isEmpty {
             showCache(in: context)
         }
-        let task = Task { [weak self] in
-            await self?.performLoad(api: api, context: context)
+        let task = Task<Void, Never> { [weak self] in
+            guard let self else { return }
+            await self.performLoad(api: api, context: context)
         }
         loadTask = task
         await task.value
