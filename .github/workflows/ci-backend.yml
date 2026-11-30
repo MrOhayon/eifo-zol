@@ -124,10 +124,15 @@ jobs:
                   ctype, collate = conn.execute(
                       "SELECT datctype, datcollate FROM pg_database WHERE datname = current_database()"
                   ).fetchone()
+                  # Multibyte trigrams are stored (and shown) as 3-byte hashes, so check counts
+                  # and similarity rather than letters: a ctype that drops Hebrew yields [] / 0.
                   trgm = conn.execute("SELECT show_trgm('חלב')").fetchone()[0]
-                  print("lc_ctype:", ctype, "lc_collate:", collate, "show_trgm:", trgm)
-                  if not any("ח" in t for t in trgm):
-                      fail(f"pg_trgm drops Hebrew letters (lc_ctype={ctype}, lc_collate={collate}): {trgm}")
+                  sim = conn.execute(
+                      "SELECT similarity('חלב תנובה 3%', 'חלב תנובה'), similarity('חלב', 'לחם')"
+                  ).fetchone()
+                  print("ctype:", ctype, "collate:", collate, "show_trgm:", trgm, "similarity:", sim)
+                  if len(trgm) != 4 or not (sim[0] > 0.5 and sim[1] < 0.3):
+                      fail(f"pg_trgm does not handle Hebrew (ctype={ctype}): {trgm} {sim}")
           except Exception as exc:  # noqa: BLE001
               fail(f"{type(exc).__name__}: {exc}")
           EOF
