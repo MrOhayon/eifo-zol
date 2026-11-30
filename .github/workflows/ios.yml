@@ -1,0 +1,153 @@
+name: iOS
+
+# Builds an unsigned EifoZol.ipa (install with Sideloadly, which signs it with a free Apple ID).
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios.yml"
+  pull_request:
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build unsigned IPA
+    runs-on: macos-15
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Install XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Generate Xcode project
+        run: xcodegen generate --spec project.yml
+
+      - name: Build for iOS Simulator (compile check)
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project EifoZol.xcodeproj \
+            -scheme EifoZol \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/sim \
+            CODE_SIGNING_ALLOWED=NO \
+            | tee build-sim.log | grep -E "error:|warning: .*(deprecated|unavailable)|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" build-sim.log
+
+      - name: Build for device (unsigned, Release)
+        env:
+          # Optional repo secret. When set, the IPA is only published encrypted (see Package IPA),
+          # so the server address never appears in this public repo or its downloadable artifacts.
+          EIFOZOL_SERVER_URL: ${{ secrets.EIFOZOL_SERVER_URL }}
+          IPA_PASSWORD: ${{ secrets.IPA_PASSWORD }}
+        run: |
+          set -o pipefail
+          SERVER_ARGS=()
+          if [ -n "$EIFOZOL_SERVER_URL" ]; then
+            if [ -z "$IPA_PASSWORD" ]; then
+              echo "::error::EIFOZOL_SERVER_URL is set but IPA_PASSWORD is not; refusing to publish the server address in a plain artifact."
+              exit 1
+            fi
+            SERVER_ARGS=("EIFOZOL_SERVER_URL=$EIFOZOL_SERVER_URL")
+          fi
+          xcodebuild build \
+            "${SERVER_ARGS[@]}" \
+            -project EifoZol.xcodeproj \
+            -scheme EifoZol \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/device \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            | tee build-device.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" build-device.log
+
+      - name: Package IPA
+        run: |
+          APP="build/device/Build/Products/Release-iphoneos/EifoZol.app"
+          test -d "$APP"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
+          rm -rf Payload EifoZol.ipa
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry EifoZol.ipa Payload
+          ls -lh EifoZol.ipa
+
+      - name: Encrypt IPA
+        env:
+          IPA_PASSWORD: ${{ secrets.IPA_PASSWORD }}
+        run: |
+          mkdir -p dist
+          if [ -n "$IPA_PASSWORD" ]; then
+            brew list sevenzip >/dev/null 2>&1 || brew install sevenzip
+            7zz a -t7z -mhe=on -p"$IPA_PASSWORD" dist/EifoZol.ipa.7z EifoZol.ipa >/dev/null
+            rm EifoZol.ipa
+          else
+            mv EifoZol.ipa dist/EifoZol.ipa
+          fi
+          ls -lh dist
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: EifoZol-ipa-${{ github.run_number }}
+          path: ios/dist/
+          if-no-files-found: error
+          retention-days: 30
+
+      # After the IPA upload, so a test failure never blocks the installable artifact.
+      - name: Unit tests (decode real API fixtures)
+        run: |
+          set -o pipefail
+          UDID=$(xcrun simctl list devices available | grep -E "^[[:space:]]+iPhone" | head -1 | grep -oE "[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}")
+          test -n "$UDID"
+          echo "Simulator: $UDID"
+          xcodebuild test \
+            -project EifoZol.xcodeproj \
+            -scheme EifoZol \
+            -configuration Debug \
+            -destination "id=$UDID" \
+            -derivedDataPath build/test \
+            CODE_SIGNING_ALLOWED=NO \
+            | tee build-test.log | grep -E "error:|Test Case .* (passed|failed)|Executed|TEST (SUCCEEDED|FAILED)" || true
+          grep -q "TEST SUCCEEDED" build-test.log
+
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-build-logs-${{ github.run_number }}
+          path: |
+            ios/build-sim.log
+            ios/build-test.log
+            ios/build-device.log
+          if-no-files-found: ignore
+          retention-days: 7

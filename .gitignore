@@ -1,0 +1,29 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+dumps/
+# Only the repo-root data/ (real samples, local only). backend/app/data/ is committed.
+/data/
+*.log
+*.egg-info/
+scraper/build/
+
+# Xcode / XcodeGen output
+ios/**/xcuserdata/
+ios/**/DerivedData/
+*.xcuserstate
+.DS_Store
+ios/EifoZol.xcodeproj/
+ios/EifoZol/Resources/Info.plist
+ios/build/
+ios/Payload/
+ios/*.ipa
+.ruff_cache/
+.pytest_cache/
+*.ipa
+*.7z
+ios/*.xcodeproj/
+ios/build/

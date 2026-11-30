@@ -1,0 +1,153 @@
+# eifo-zol server stack. Step-by-step deployment: infra/deploy.he.md
+#
+#   docker compose up -d                       db, redis, migrate (one-shot), api, parser-worker
+#   docker compose --profile scraper up -d     + scraper (SCRAPER_SINK=local, chains reachable from the server)
+#
+# Every value comes from .env (copy .env.example). DATABASE_URL, REDIS_URL and RAW_ARCHIVE_DIR are
+# set here for the containers, so the DB password lives only in POSTGRES_PASSWORD.
+name: eifo-zol
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-app: &app
+  image: eifozol-app:latest
+  build:
+    context: .
+    dockerfile: backend/Dockerfile
+  env_file: .env
+  environment: &app-env
+    DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    REDIS_URL: redis://redis:6379/0
+    RAW_ARCHIVE_DIR: /data/raw
+  volumes:
+    - rawdata:/data/raw
+  logging: *logging
+
+services:
+  db:
+    image: timescale/timescaledb-ha:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - dbdata:/home/postgres/pgdata/data
+      - ./db:/schema:ro
+    ports:
+      - "127.0.0.1:${DB_HOST_PORT:-5432}:5432"
+    # Over TCP on purpose: during first-boot init the image runs a temporary socket-only server
+    # (listen_addresses='') while /docker-entrypoint-initdb.d runs. A socket check would pass then,
+    # and migrate would get "connection refused" on db:5432.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    logging: *logging
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    ports:
+      - "127.0.0.1:${REDIS_HOST_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging: *logging
+
+  # One-shot: alembic upgrade head, then exits 0. api and parser-worker start only after it
+  # succeeded, so `docker compose up -d` after a `git pull` always migrates first. It is also the
+  # first container to mount rawdata, so the new volume takes the image's /data/raw owner (10001).
+  migrate:
+    <<: *app
+    command: ["alembic", "-c", "/app/backend/alembic.ini", "upgrade", "head"]
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *app
+    command:
+      - uvicorn
+      - app.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --workers
+      - ${API_WORKERS:-2}
+      - --proxy-headers
+      # nginx reaches the container from the docker bridge, not from 127.0.0.1. Trusting every
+      # proxy is safe because the port below is published on loopback only.
+      - --forwarded-allow-ips
+      - "*"
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${API_HOST_PORT:-8090}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/v1/health', timeout=5)"
+      interval: 30s
+      timeout: 10s
+      start_period: 20s
+      retries: 3
+
+  # Consumes the Redis list ingest:queue (filled by POST /v1/ingest/files and by the local
+  # scraper) and loads each archived file into the DB.
+  parser-worker:
+    <<: *app
+    command: ["python", "-m", "scraper.runner.worker"]
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  # Hourly download on the server, only for chains whose portals answer from abroad. The list is
+  # SERVER_SCRAPERS in .env (see infra/deploy.he.md), NOT ENABLED_SCRAPERS: the api accepts
+  # uploads only for chains in ENABLED_SCRAPERS, so on the server that stays the full list while
+  # the Windows PC (SCRAPER_SINK=upload) scrapes the chains the server cannot reach.
+  scraper:
+    <<: *app
+    profiles: ["scraper"]
+    command: ["python", "-m", "scraper.runner.run", "loop"]
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      SCRAPER_SINK: local
+      ENABLED_SCRAPERS: ${SERVER_SCRAPERS:-}
+    depends_on:
+      redis:
+        condition: service_healthy
+      parser-worker:
+        condition: service_started
+
+volumes:
+  dbdata:
+  redisdata:
+  rawdata:

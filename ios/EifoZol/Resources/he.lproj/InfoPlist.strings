@@ -1,0 +1,6 @@
+/* Localized Info.plist values (Hebrew is the only language). */
+"CFBundleDisplayName" = "איפה זול?";
+"CFBundleName" = "איפה זול?";
+"NSCameraUsageDescription" = "המצלמה משמשת לסריקת ברקוד של מוצר כדי להשוות את המחיר שלו בין הרשתות.";
+"NSLocationWhenInUseUsageDescription" = "המיקום משמש כדי להציג מחירים בסניפים הקרובים אליך ולמצוא את הסל הזול ביותר באזור.";
+"NSLocalNetworkUsageDescription" = "הגישה לרשת המקומית מאפשרת להתחבר לשרת המחירים במחשב בבית.";

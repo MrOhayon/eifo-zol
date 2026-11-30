@@ -1,0 +1,213 @@
+name: Backend CI
+
+# Lint + tests for backend/ and scraper/ against a real TimescaleDB/PostGIS service, then a
+# build and smoke test of the server image and docker-compose.yml.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "scraper/**"
+      - "db/**"
+      - "docker-compose.yml"
+      - ".dockerignore"
+      - "infra/**"
+      - ".env.example"
+      - ".github/workflows/ci-backend.yml"
+  pull_request:
+    paths:
+      - "backend/**"
+      - "scraper/**"
+      - "db/**"
+      - "docker-compose.yml"
+      - ".dockerignore"
+      - "infra/**"
+      - ".env.example"
+      - ".github/workflows/ci-backend.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ci-backend-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.12"
+  # Same ruff as the local dev venv, so CI and local lint agree.
+  RUFF_VERSION: "0.17.6"
+
+jobs:
+  test:
+    name: Ruff + pytest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      db:
+        image: timescale/timescaledb-ha:pg16
+        env:
+          POSTGRES_USER: eifozol
+          POSTGRES_PASSWORD: eifozol-ci
+          POSTGRES_DB: eifozol
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U eifozol -d eifozol"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Main DB of the service container; the test runs never touch it (conftest guard).
+      DATABASE_URL: postgresql+psycopg://eifozol:eifozol-ci@127.0.0.1:5432/eifozol
+      REDIS_URL: redis://127.0.0.1:6379/0
+      # Both test packages see `app` and `scraper`, as in the server image.
+      PYTHONPATH: ${{ github.workspace }}/backend:${{ github.workspace }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: backend/requirements-dev.lock
+
+      - name: Install dependencies
+        # The exact pins the server image uses (requirements.lock) plus the dev/test tools.
+        # --no-deps installs exactly the lock; pip check fails if the lock is missing a package.
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --no-deps -r backend/requirements-dev.lock
+          python -m pip check
+          ruff --version
+          test "$(ruff --version)" = "ruff ${RUFF_VERSION}"
+
+      - name: Dependency locks match the pyproject files
+        run: python backend/scripts/lock_deps.py --check
+
+      - name: Check database extensions
+        # Fails loudly here instead of letting the integration tests skip on an unreachable DB.
+        run: |
+          python - <<'EOF'
+          import psycopg
+          with psycopg.connect(
+              "postgresql://eifozol:eifozol-ci@127.0.0.1:5432/eifozol", connect_timeout=10
+          ) as conn:
+              for ext in ("timescaledb", "postgis", "pg_trgm"):
+                  conn.execute(f"CREATE EXTENSION IF NOT EXISTS {ext}")
+              rows = conn.execute(
+                  "SELECT extname, extversion FROM pg_extension ORDER BY extname"
+              ).fetchall()
+              print(rows)
+              # Hebrew trigram search needs a UTF-8 ctype in the timescaledb-ha image (the
+              # same image the server runs). An empty array means /v1/search cannot work.
+              ctype = conn.execute("SHOW lc_ctype").fetchone()[0]
+              trgm = conn.execute("SELECT show_trgm('חלב')").fetchone()[0]
+              print("lc_ctype:", ctype, "show_trgm:", trgm)
+              if not any("ח" in t for t in trgm):
+                  raise SystemExit(f"pg_trgm drops Hebrew letters (lc_ctype={ctype}): {trgm}")
+          EOF
+
+      - name: Ruff (backend)
+        working-directory: backend
+        run: ruff check --output-format=github .
+
+      - name: Ruff (scraper)
+        working-directory: scraper
+        run: ruff check --output-format=github .
+
+      - name: Pytest (backend)
+        working-directory: backend
+        env:
+          TEST_DATABASE_URL: postgresql+psycopg://eifozol:eifozol-ci@127.0.0.1:5432/eifozol_test
+        run: python -m pytest
+
+      - name: Pytest (scraper)
+        working-directory: scraper
+        env:
+          TEST_DATABASE_URL: postgresql+psycopg://eifozol:eifozol-ci@127.0.0.1:5432/eifozol_test_scraper
+        run: python -m pytest
+
+  image:
+    name: Docker image + compose deploy smoke test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    # Deploys with docker compose exactly like infra/deploy.he.md: one shared image built for four
+    # services, migrate before api, the api healthcheck, the raw-archive volume owned by uid
+    # 10001, and a real upload through POST /v1/ingest/files into Redis.
+    env:
+      INGEST_TOKEN_CI: ci-ingest-token
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Prepare .env
+        run: |
+          cp .env.example .env
+          sed -i             -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 32)|"             -e "s|^TEST_DATABASE_URL=.*|TEST_DATABASE_URL=|"             -e "s|^JWT_SECRET=.*|JWT_SECRET=$(openssl rand -hex 32)|"             -e "s|^INGEST_TOKEN=.*|INGEST_TOKEN=${INGEST_TOKEN_CI}|"             .env
+          grep -q '^SERVER_SCRAPERS=' .env || echo 'SERVER_SCRAPERS=' >> .env
+
+      - name: Validate docker-compose.yml
+        run: |
+          docker compose config --quiet
+          docker compose --profile scraper config --services
+
+      - name: Build
+        run: docker compose build
+
+      - name: Entry modules exist
+        run: |
+          docker compose run --rm --no-deps migrate python -c "
+          import importlib.util, sys
+          mods = ('app.main', 'scraper.runner.worker', 'scraper.runner.run')
+          missing = [m for m in mods if importlib.util.find_spec(m) is None]
+          sys.exit('missing modules: ' + ', '.join(missing) if missing else 0)
+          "
+
+      - name: Start db, redis, migrate, api
+        # depends_on makes this block until db/redis are healthy and migrate exited 0.
+        run: docker compose up -d api
+
+      - name: API health
+        run: |
+          for _ in $(seq 1 45); do
+            if body="$(curl -fsS http://127.0.0.1:8090/v1/health)"; then
+              echo "$body"
+              echo "$body" | python3 -c "import json, sys; d = json.load(sys.stdin); sys.exit(0 if d['status'] == 'ok' and d['db'] is True else 'unhealthy: ' + str(d))"
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
+
+      - name: Ingest upload (archive writable, Redis queue)
+        run: |
+          code="$(curl -sS -o resp.json -w '%{http_code}'             -H "Authorization: Bearer ${INGEST_TOKEN_CI}"             --form-string chain_slug=SHUFERSAL             -F "file=@scraper/tests/fixtures/Shufersal/Stores7290027600007-000-20261129-020.xml"             http://127.0.0.1:8090/v1/ingest/files)"
+          cat resp.json; echo
+          test "$code" = 200
+          python3 -c "import json, sys; d = json.load(open('resp.json')); sys.exit(0 if d.get('status') == 'queued' else 'not queued: ' + str(d))"
+          docker compose exec -T api ls -la /data/raw /data/raw/SHUFERSAL
+          test "$(docker compose exec -T redis redis-cli llen ingest:queue)" -ge 1
+          code="$(curl -sS -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/v1/ingest/files)"
+          echo "without token: $code"
+          test "$code" = 401
+
+      - name: Migrations are idempotent
+        run: docker compose run --rm migrate
+
+      - name: Compose logs
+        if: always()
+        run: |
+          docker compose ps -a
+          docker compose logs --no-color --tail=200

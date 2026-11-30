@@ -1,0 +1,18 @@
+# Build context is the repo root (docker-compose.yml, scraper/Dockerfile).
+# Never use **/data here: backend/app/data/*.csv must reach the image.
+.git/
+.github/
+.venv/
+/data/
+ios/
+docs/
+**/__pycache__/
+**/*.pyc
+**/.pytest_cache/
+**/.ruff_cache/
+*.egg-info/
+scraper/build/
+scraper/tests/
+backend/tests/
+.env
+*.log

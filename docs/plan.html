@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>איפה זול? תכנון</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@700;900&family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a planning document, scannable, decision first
+   IDEA a supermarket receipt and yellow shelf price tags
+   PICTURE a long receipt summing up the build: phases as line items, total = launch
+   COLOUR shelf-tag yellow band, receipt white, ink near-black, sale red accent
+   TYPE Frank Ruhl Libre display + Heebo text
+   LAYOUT laptop: title and decision on yellow band beside the receipt; phone: title, receipt, text */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#141210);--ink:light-dark(#151412,#f2efe8);--tag:light-dark(#ffd21f,#3a3110);--tagink:light-dark(#151412,#ffe27a);--red:light-dark(#d7141f,#ff5a5f);--paper:light-dark(#fffdf7,#1e1c19);--rule:light-dark(#e4dfd3,#3a3630);--panel:light-dark(#f7f4ec,#1b1916)}
+:root{--mut:light-dark(#5c5850,#b3ada2)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.65 Heebo,Arial,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,60px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin-inline:auto}
+h1,h2{font-family:"Frank Ruhl Libre",Georgia,serif;line-height:1.08;letter-spacing:-.01em;text-wrap:balance;margin:0}
+h1{font-size:clamp(34px,5vw,52px);font-weight:900}
+h2{font-size:clamp(26px,3vw,34px);font-weight:700;margin-bottom:14px}
+h3{font-size:18px;margin:22px 0 6px}
+p{margin:0 0 12px;max-width:70ch}
+.hero{background:var(--tag);color:var(--tagink)}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:clamp(24px,4vw,56px);align-items:start}
+.lead{font-size:19px;font-weight:500;margin:18px 0 22px;max-width:46ch}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:10px;margin-top:8px}
+.fact{background:var(--bg);color:var(--ink);padding:12px 14px;border-radius:4px}
+.fact b{display:block;font-size:22px;font-weight:800;white-space:nowrap}
+.fact span{font-size:14px;color:var(--mut)}
+.receipt{background:var(--paper);color:var(--ink);padding:22px 22px 30px;font-variant-numeric:tabular-nums;box-shadow:0 2px 0 rgba(0,0,0,.08);position:relative;
+ -webkit-mask:linear-gradient(#000 0 0) top/100% calc(100% - 10px) no-repeat,radial-gradient(circle 7px at 50% 100%,transparent 6.5px,#000 7px) bottom/16px 10px repeat-x;
+ mask:linear-gradient(#000 0 0) top/100% calc(100% - 10px) no-repeat,radial-gradient(circle 7px at 50% 100%,transparent 6.5px,#000 7px) bottom/16px 10px repeat-x}
+.rc-h{text-align:center;font-weight:800;font-size:18px}
+.rc-s{text-align:center;font-size:13px;color:var(--mut);margin-bottom:10px}
+.dash{border-top:2px dashed var(--rule);margin:10px 0}
+.li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:5px 0;font-size:15px}
+.li i{font-style:normal;white-space:nowrap;font-weight:700}
+.li small{display:block;color:var(--mut);font-size:13px}
+.tot{display:grid;grid-template-columns:1fr auto;font-weight:800;font-size:19px}
+.tot i{font-style:normal;color:var(--red)}
+.bar{height:34px;margin-top:14px;background:repeating-linear-gradient(90deg,var(--ink) 0 2px,transparent 2px 4px,var(--ink) 4px 5px,transparent 5px 8px,var(--ink) 8px 11px,transparent 11px 12px)}
+.nav{position:relative;background:var(--ink);color:var(--bg)}
+.nav .wrap{display:flex;gap:6px 18px;overflow-x:auto;padding:10px max(5vw,16px);white-space:nowrap}
+.nav a{color:inherit;text-decoration:none;font-size:15px;padding:6px 0;flex:none}
+.nav a:hover,.nav a:focus-visible{text-decoration:underline;outline:none}
+@media(min-width:900px){.nav{position:sticky;top:0;z-index:5}}
+section{border-bottom:1px solid var(--rule)}
+.alt{background:var(--panel)}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 40px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.card{background:var(--bg);border:1px solid var(--rule);padding:16px 18px;border-radius:4px}
+.card h3{margin-top:0}
+.card p{font-size:15.5px;margin:0}
+.tagp{display:inline-block;background:var(--tag);color:var(--tagink);font-weight:700;font-size:13px;padding:1px 8px;border-radius:3px;margin-inline-start:6px;white-space:nowrap}
+.new{background:var(--red);color:#fff}
+ul{margin:0;padding-inline-start:20px}
+li{margin-bottom:6px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:start;padding:9px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:700;background:var(--panel)}
+.alt th{background:var(--bg)}
+.win{background:color-mix(in srgb,var(--tag) 35%,transparent)}
+.route{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:0;margin:18px 0 8px;counter-reset:s}
+.st{position:relative;padding:14px 10px 12px;border-top:6px solid var(--ink);font-size:14px}
+.st::before{content:"";position:absolute;top:-13px;inset-inline-start:8px;width:20px;height:20px;border-radius:50%;background:var(--bg);border:5px solid var(--ink)}
+.st.k{border-top-color:var(--red)}.st.k::before{border-color:var(--red)}
+.st b{display:block;font-size:15.5px;margin-top:6px}
+.st span{color:var(--mut);display:block;line-height:1.4}
+.zone{display:grid;grid-template-columns:3fr 2fr 2fr;font-size:13px;color:var(--mut);margin-bottom:4px}
+.zone div{border-inline-end:1px dashed var(--rule);padding-inline:8px}
+pre{background:var(--paper);border:1px solid var(--rule);padding:14px;font:13.5px/1.5 ui-monospace,Menlo,Consolas,monospace;direction:ltr;text-align:left;margin:0}
+.codehead{display:flex;justify-content:space-between;align-items:center;margin:16px 0 6px}
+button{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);border-radius:4px;cursor:pointer}
+button:hover{background:var(--tag);color:var(--tagink)}
+button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.phases{display:grid;gap:0}
+.ph{display:grid;grid-template-columns:9em minmax(0,1fr);gap:16px;padding:14px 0;border-bottom:1px solid var(--rule)}
+.ph .w{font-family:"Frank Ruhl Libre",serif;font-size:22px;font-weight:700;white-space:nowrap}
+.ph .w small{display:block;font-family:Heebo,sans-serif;font-size:13px;color:var(--mut);font-weight:500}
+.money{display:grid;gap:8px}
+.mrow{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) 5.5em;gap:14px;align-items:center;padding:8px 0;border-bottom:1px solid var(--rule)}
+.meter{height:14px;background:var(--rule);border-radius:2px;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--ink)}
+.meter i.top{background:var(--red)}
+.mrow em{font-style:normal;font-size:14px;color:var(--mut);white-space:nowrap}
+.note{font-size:14px;color:var(--mut)}
+footer{padding:28px max(5vw,16px);font-size:14px;color:var(--mut)}
+footer a{color:inherit}
+@media(max-width:900px){.route{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:26px}.zone{display:none}.grid3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.hero .wrap,.grid2,.grid3{grid-template-columns:minmax(0,1fr)}.route{grid-template-columns:repeat(2,minmax(0,1fr))}.ph{grid-template-columns:minmax(0,1fr);gap:4px}.mrow{grid-template-columns:minmax(0,1fr) 5em}.mrow .meter{grid-column:1/-1;order:3}
+ table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);font-weight:700;flex:none}}
+@media(prefers-reduced-motion:no-preference){.receipt{animation:print 1.1s ease-out both}@keyframes print{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0 0 0 0)}}}
+</style>
+</head>
+<body>
+
+<header class="band hero">
+ <div class="wrap">
+  <div>
+   <h1>איפה זול? מסמך תכנון לאפליקציית השוואת מחירים לאייפון</h1>
+   <p class="lead">בונים pipeline נתונים בבעלות מלאה: il-supermarket-scraper על VPS בישראל, PostgreSQL עם היסטוריה של שנה ו-FastAPI משלנו. מעליו אפליקציית SwiftUI שמתבדלת בסריקת קבלות, בסוכן AI ובזיהוי מבצעים מטעים.</p>
+   <div class="facts">
+    <div class="fact"><b>43 רשתות</b><span>מחויבות לפרסם מחירים בחוק</span></div>
+    <div class="fact"><b>כל שעה</b><span>משיכת קבצי XML</span></div>
+    <div class="fact"><b>12 חודשים</b><span>היסטוריית מחירים לכל מוצר</span></div>
+    <div class="fact"><b>~8 שבועות</b><span>עד MVP באפליקציה</span></div>
+   </div>
+  </div>
+  <div class="receipt" aria-label="סיכום שלבי הפרויקט בצורת קבלה">
+   <div class="rc-h">איפה זול?</div>
+   <div class="rc-s">תוכנית בנייה · נובמבר 2026</div>
+   <div class="dash"></div>
+   <div class="li"><span>Scraper + DB + נרמול<small>‏5–6 רשתות גדולות</small></span><i>שב' 1–3</i></div>
+   <div class="li"><span>MVP לאייפון<small>חיפוש, ברקוד, רשימה וסל זול</small></span><i>שב' 4–6</i></div>
+   <div class="li"><span>מועדפים והתראות<small>Push והיסטוריה של שנה</small></span><i>שב' 7–8</i></div>
+   <div class="li"><span>סריקת קבלה ומנוי Pro<small>פיצול סל ודשבורד</small></span><i>שלב 2</i></div>
+   <div class="li"><span>סוכן AI, אנדרואיד, B2B<small>API בתשלום ונתונים</small></span><i>שלב 3</i></div>
+   <div class="dash"></div>
+   <div class="tot"><span>סה"כ</span><i>השקה ב-App Store</i></div>
+   <div class="bar" aria-hidden="true"></div>
+  </div>
+ </div>
+</header>
+
+<nav class="nav" aria-label="ניווט במסמך"><div class="wrap">
+ <a href="#features">פיצ'רים</a><a href="#extras">רעיונות נוספים</a><a href="#market">שוק ובידול</a><a href="#data">מקור הנתונים</a><a href="#arch">ארכיטקטורה</a><a href="#schema">סכמת DB</a><a href="#roadmap">לוח זמנים</a><a href="#money">מודל הכנסות</a><a href="#open">החלטות</a>
+</div></nav>
+
+<section class="band" id="features"><div class="wrap">
+ <h2>שש יכולות ליבה שמכסות את מסע הקנייה</h2>
+ <div class="grid3">
+  <div class="card"><h3>סריקת ברקוד<span class="tagp">MVP</span></h3><p>סורקים מוצר ומקבלים את המחיר בכל הסניפים באזור, לפי מיקום או לפי עיר שבוחרים. מסודר מהזול ליקר, כולל מבצעים פעילים.</p></div>
+  <div class="card"><h3>חיפוש מוצר<span class="tagp">MVP</span></h3><p>חיפוש לפי שם, מותג או קטגוריה עם השלמה אוטומטית. כל התוצאות מנורמלות לפי ברקוד, ככה שאותו מוצר מופיע פעם אחת בכל הרשתות.</p></div>
+  <div class="card"><h3>רשימה והסל הזול<span class="tagp">MVP</span></h3><p>מזינים רשימה שלמה ומקבלים את הסניף שבו הסל הכי זול, את הסכום המדויק ואת הפער מול הסניפים האחרים ברדיוס שנבחר.</p></div>
+  <div class="card"><h3>מועדפים והתראות<span class="tagp">MVP</span></h3><p>Push על ירידת מחיר, על מבצע חדש או כשמחיר יורד מתחת לסף שהמשתמש קבע.</p></div>
+  <div class="card"><h3>היסטוריה של שנה<span class="tagp">MVP</span></h3><p>גרף מחיר של 12 חודשים לכל רשת. מסומן המחיר הזול ביותר בשנה, מתי היה ובאיזה סניף.</p></div>
+  <div class="card"><h3>סריקת קבלה<span class="tagp">שלב 2</span></h3><p>מצלמים קבלה, ה-OCR ומודל שפה מפענחים את השורות, והאפליקציה מראה כמה היה עולה אותו סל בסניפים אחרים ואיפה הפסדת.</p></div>
+ </div>
+</div></section>
+
+<section class="band alt" id="extras"><div class="wrap">
+ <h2>אחד עשר פיצ'רים שהמתחרים לא מציעים</h2>
+ <div class="grid2">
+  <ul>
+   <li><b>פיצול סל חכם:</b> בדיקה אם שווה לקנות בשתי רשתות, כולל התחשבות במרחק.</li>
+   <li><b>"קנה עכשיו או חכה":</b> ציון למחיר הנוכחי ותחזית מבצע לפי ההיסטוריה.</li>
+   <li><b>זיהוי מבצעים מטעים:</b> מבצע שיקר מהמחיר הרגיל, או "1+1" שיקר יותר ממחיר רגיל ברשת אחרת.</li>
+   <li><b>מחיר ליחידת מידה ושרינקפלציה:</b> השוואה לפי ק"ג או ליטר, והתראה כשאריזה קטנה והמחיר לא ירד.</li>
+   <li><b>מוצר חלופי זול:</b> מוצר מקביל ממותג אחר והחיסכון בשקלים.</li>
+   <li><b>רשימה משפחתית משותפת:</b> סנכרון בזמן אמת והוספה בקול.</li>
+  </ul>
+  <ul>
+   <li><b>דשבורד הוצאות:</b> הקבלות מצטברות להוצאה חודשית לפי קטגוריות, עם סיכום של כמה חסכת.</li>
+   <li><b>סוכן AI:</b> "סל לשבוע לארבע נפשות עד 600 ₪ ברמי לוי".</li>
+   <li><b>מסלול קניות:</b> ניווט בין הסניפים בפיצול סל.</li>
+   <li><b>Widget ו-Live Activity:</b> מחיר של מוצר מועדף במסך הבית, והתראה כשאתה ליד סניף עם מבצע על מוצר שברשימה.</li>
+   <li><b>פארם ומוצרי תינוקות:</b> קטגוריות עם פערי מחירים גדולים ומשתמשים נאמנים, כמו חיתולים ותמ"ל.</li>
+  </ul>
+ </div>
+</div></section>
+
+<section class="band" id="market"><div class="wrap">
+ <h2>השוק קיים. הבידול הוא בפיצ'רים שאין לאף אחד</h2>
+ <p>Pricez כבר מציעה רשימות, שיתוף, סל זול, מבצעים, ברקוד והיסטוריה, ו-CHP ו"כספנו" פועלות באותו תחום. הבעיה של הצרכנים היא הרגל: בבדיקה של 178 מוצרים בשש רשתות נמצא פער של 443 ₪ על אותו סל, ובכל זאת רוב הישראלים לא עוברים רשת. לכן הפיצ'רים צריכים להראות חיסכון אישי ומוחשי.</p>
+ <div class="scroll"><table class="stack">
+  <thead><tr><th>יכולת</th><th>Pricez</th><th>CHP</th><th>האפליקציה שלנו</th></tr></thead>
+  <tbody>
+   <tr><td>ברקוד, חיפוש וסל זול</td><td>יש</td><td>יש</td><td>יש</td></tr>
+   <tr><td>היסטוריית מחירים</td><td>יש</td><td>חלקי</td><td>שנה, כולל מינימום שנתי ומיקום</td></tr>
+   <tr class="win"><td>סריקת קבלה והשוואה</td><td>אין</td><td>אין</td><td>יש</td></tr>
+   <tr class="win"><td>זיהוי מבצע מטעה</td><td>אין</td><td>אין</td><td>יש</td></tr>
+   <tr class="win"><td>פיצול סל ומסלול</td><td>אין</td><td>אין</td><td>יש</td></tr>
+   <tr class="win"><td>סוכן AI</td><td>אין</td><td>אין</td><td>יש</td></tr>
+   <tr class="win"><td>דשבורד חיסכון אישי</td><td>אין</td><td>אין</td><td>יש</td></tr>
+  </tbody>
+ </table></div>
+ <p class="note">המידע על המתחרים מבוסס על דפי ה-App Store שלהם ועל סקירות פומביות. צריך לאמת בבדיקה ידנית לפני השקה.</p>
+</div></section>
+
+<section class="band alt" id="data"><div class="wrap">
+ <h2>מקור הנתונים: il-supermarket-scraper ו-pipeline משלנו</h2>
+ <p>אין API ממשלתי. כל רשת מפרסמת קבצי XML בפורטל שלה (PriceFull, Price, PromoFull, Promo, Stores), כל אחת בסכמה קצת שונה. שתי ספריות הקוד הפתוח הן של גורמים פרטיים, ואף אחת מהן לא רשמית.</p>
+ <div class="scroll"><table class="stack">
+  <thead><tr><th></th><th>il-supermarket-scraper</th><th>israeli-prices</th></tr></thead>
+  <tbody>
+   <tr><td>גרסה אחרונה</td><td>‏1.1.3, ‏27.11.2026</td><td>‏0.2.0, ‏1.9.2026</td></tr>
+   <tr><td>קצב עדכונים</td><td>5 גרסאות בחודש האחרון</td><td>אין גרסה חדשה מספטמבר</td></tr>
+   <tr><td>מתחזק</td><td>ספי ארליך (יחיד)</td><td>RxRadar Inc.</td></tr>
+   <tr><td>יציבות</td><td>‏1.x, בדיקות אוטומטיות</td><td>Alpha</td></tr>
+   <tr><td>מה היא נותנת</td><td>הורדה של הקבצים הגולמיים</td><td>פירסור ל-pydantic והשוואה לפי GTIN</td></tr>
+   <tr class="win"><td>החלטה</td><td>בסיס לאיסוף הנתונים</td><td>רפרנס בלבד לפירסור מבצעים</td></tr>
+  </tbody>
+ </table></div>
+ <h3>כללי הפעלה</h3>
+ <ul>
+  <li>הכול רץ על השרת הקיים, שיש בו מספיק זיכרון. צריך לוודא שהגישה לפורטלים יוצאת מכתובת IP ישראלית, כי חלק מהפורטלים חוסמים גישה מחו"ל.</li>
+  <li>Fork של הספרייה לריפו שלנו, כגיבוי למקרה שהמתחזק יפסיק לעבוד על הפרויקט.</li>
+  <li>ברשתות שיש להן גם מקור חדש (ויקטורי, מחסני השוק) משתמשים ב-‎_NEW_SOURCE כשהמקור הישן מפסיק להחזיר קבצים.</li>
+  <li>הקבצים הגולמיים נשמרים בארכיון דחוס, כדי שאפשר יהיה להריץ את הפירסור מחדש בלי להוריד שוב.</li>
+ </ul>
+</div></section>
+
+<section class="band" id="arch"><div class="wrap">
+ <h2>הנתונים עוברים שבע תחנות מהפורטל עד האייפון</h2>
+ <div class="zone"><div>שרת נתונים (השרת הקיים)</div><div>שירות</div><div>לקוח</div></div>
+ <div class="route">
+  <div class="st"><b>פורטלי הרשתות</b><span>‏XML/GZ: מחירים, מבצעים, סניפים</span></div>
+  <div class="st"><b>Scraper</b><span>il-supermarket-scraper ב-Docker, ‏cron כל שעה</span></div>
+  <div class="st"><b>ארכיון גולמי</b><span>קבצים דחוסים לפי תאריך ורשת</span></div>
+  <div class="st k"><b>Parser ונרמול</b><span>Python: איחוד לפי ברקוד, מבצעים, יחידות מידה</span></div>
+  <div class="st k"><b>PostgreSQL</b><span>TimescaleDB להיסטוריה, ‏PostGIS לסניפים</span></div>
+  <div class="st"><b>FastAPI</b><span>חיפוש, סל, התראות ו-Workers ל-Push</span></div>
+  <div class="st"><b>אפליקציית iOS</b><span>SwiftUI, ‏VisionKit, ‏Vision OCR, ‏APNs</span></div>
+ </div>
+ <div class="grid2" style="margin-top:18px">
+  <div>
+   <h3>Backend</h3>
+   <ul>
+    <li>Python 3.12, FastAPI, SQLAlchemy, Alembic</li>
+    <li>PostgreSQL 16 עם TimescaleDB ו-PostGIS (מרחק לסניפים)</li>
+    <li>Redis לקאש של חיפושים ולתור התראות</li>
+    <li>חיפוש טקסט בעברית: pg_trgm, או Meilisearch בהמשך</li>
+    <li>Docker Compose על השרת הקיים, גיבוי יומי של ה-DB</li>
+   </ul>
+  </div>
+  <div>
+   <h3>אפליקציה</h3>
+   <ul>
+    <li>SwiftUI עם iOS 17 ומעלה, SwiftData למטמון מקומי</li>
+    <li>ברקוד: VisionKit DataScannerViewController</li>
+    <li>קבלה: Vision OCR, ואחריו LLM שמחלץ שורות ומחירים</li>
+    <li>התראות: APNs דרך Worker בצד השרת</li>
+    <li>מנויים: StoreKit 2</li>
+    <li>אנדרואיד בשלב 3: Kotlin נייטיב, או מעבר ל-Flutter לשתי הפלטפורמות</li>
+   </ul>
+  </div>
+ </div>
+ <h3>לוגיקת הסל הזול</h3>
+ <p>לכל סניף ברדיוס שנבחר מחשבים את סכום הסל לפי המחיר האפקטיבי, כלומר אחרי מבצעים שהכמות ברשימה מזכה בהם. סניף שחסרים בו מוצרים מקבל קנס. פיצול לשתי רשתות נבחן רק כשהחיסכון עובר סף שהמשתמש קובע, למשל 30 ₪.</p>
+</div></section>
+
+<section class="band alt" id="schema"><div class="wrap">
+ <h2>סכמת DB ראשונית: עשר טבלאות, עם הפרדה בין מועדון, אונליין וסניף</h2>
+ <div class="codehead"><h3 style="margin:0">schema.sql</h3><button id="copy" type="button">העתקה</button></div>
+ <pre id="sql">-- Reference data
+CREATE TABLE chains (id SERIAL PRIMARY KEY, chain_code TEXT UNIQUE, name_he TEXT, logo_url TEXT);
+-- channel: 'store' = physical branch, 'online' = the chain's delivery site (published as its own store code)
+CREATE TABLE stores (id SERIAL PRIMARY KEY, chain_id INT REFERENCES chains, store_code TEXT,
+  channel TEXT NOT NULL DEFAULT 'store' CHECK (channel IN ('store','online')),
+  name TEXT, city TEXT, address TEXT, geom GEOGRAPHY(POINT), UNIQUE (chain_id, store_code));
+-- Items exactly as the chain publishes them. ItemType 1 = global barcode (shared key across chains),
+-- ItemType 0 = chain-internal code (produce, weighted, in-house items) stored as 'int:<chain_code>:<ItemCode>'
+CREATE TABLE products (barcode TEXT PRIMARY KEY, item_type SMALLINT, chain_id INT REFERENCES chains,
+  name_he TEXT, manufacturer TEXT, brand TEXT, category TEXT,
+  unit_qty NUMERIC, unit_type TEXT, is_weighted BOOLEAN DEFAULT false);
+
+-- Time series (TimescaleDB hypertable)
+CREATE TABLE prices (store_id INT REFERENCES stores, barcode TEXT REFERENCES products,
+  price NUMERIC(10,2), unit_price NUMERIC(10,4), observed_at TIMESTAMPTZ NOT NULL,
+  PRIMARY KEY (store_id, barcode, observed_at));
+SELECT create_hypertable('prices', 'observed_at');
+
+CREATE TABLE promotions (id BIGSERIAL PRIMARY KEY, store_id INT REFERENCES stores, promo_code TEXT,
+  description TEXT, min_qty NUMERIC, discounted_price NUMERIC(10,2), discount_rate NUMERIC,
+  club_only BOOLEAN NOT NULL DEFAULT false,  -- club price shown separately from the public price
+  starts_at TIMESTAMPTZ, ends_at TIMESTAMPTZ);
+CREATE TABLE promotion_items (promotion_id BIGINT REFERENCES promotions, barcode TEXT REFERENCES products,
+  PRIMARY KEY (promotion_id, barcode));
+
+-- Users
+CREATE TABLE users (id UUID PRIMARY KEY, apple_sub TEXT UNIQUE, home_city TEXT,
+  home_geom GEOGRAPHY(POINT), radius_km INT DEFAULT 10, plan TEXT DEFAULT 'free', apns_token TEXT,
+  club_chains INT[] DEFAULT '{}',               -- chains where the user is a club member
+  channels TEXT[] DEFAULT '{store,online}');    -- which channels to include in comparisons
+CREATE TABLE favorites (user_id UUID REFERENCES users, barcode TEXT REFERENCES products,
+  target_price NUMERIC(10,2), PRIMARY KEY (user_id, barcode));
+CREATE TABLE lists (id UUID PRIMARY KEY, owner_id UUID REFERENCES users, name TEXT, shared_with UUID[]);
+CREATE TABLE list_items (list_id UUID REFERENCES lists, barcode TEXT REFERENCES products, qty NUMERIC DEFAULT 1,
+  PRIMARY KEY (list_id, barcode));
+CREATE TABLE receipts (id UUID PRIMARY KEY, user_id UUID REFERENCES users, store_id INT REFERENCES stores,
+  total NUMERIC(10,2), purchased_at TIMESTAMPTZ, items JSONB);
+
+-- Fast lookups: current price per store, yearly minimum per product
+CREATE MATERIALIZED VIEW current_prices AS
+  SELECT DISTINCT ON (store_id, barcode) store_id, barcode, price, observed_at
+  FROM prices ORDER BY store_id, barcode, observed_at DESC;
+CREATE MATERIALIZED VIEW yearly_min AS
+  SELECT DISTINCT ON (barcode) barcode, price AS min_price, store_id, observed_at
+  FROM prices WHERE observed_at &gt; now() - INTERVAL '1 year'
+  ORDER BY barcode, price ASC, observed_at DESC;</pre>
+ <p class="note" style="margin-top:8px">כדי לחסוך נפח, נשמרת שורה חדשה ב-prices רק כשהמחיר משתנה, ולא בכל משיכה. דחיסה של Timescale נכנסת לפעולה אחרי 30 יום.</p>
+</div></section>
+
+<section class="band" id="roadmap"><div class="wrap">
+ <h2>MVP תוך שמונה שבועות, ואז שני שלבי צמיחה</h2>
+ <div class="phases">
+  <div class="ph"><div class="w">שב' 1–3<small>נתונים</small></div><div>Docker על השרת הקיים, fork לספרייה, scraper כל שעה ל-5–6 רשתות (שופרסל, רמי לוי, יוחננוף, ויקטורי, קרפור, מחסני השוק). Parser, נרמול, ה-DB וה-views. בסוף השלב: endpoints לחיפוש ולמחיר לפי ברקוד.</div></div>
+  <div class="ph"><div class="w">שב' 4–6<small>MVP לאייפון</small></div><div>SwiftUI עם חיפוש, סריקת ברקוד, בחירת עיר או מיקום, ורשימת קניות שמחושבת לסל הזול. Sign in with Apple. בסוף השלב: TestFlight לקבוצה קטנה.</div></div>
+  <div class="ph"><div class="w">שב' 7–8<small>שימור משתמשים</small></div><div>מועדפים, התראות Push, גרף היסטוריה של שנה ומחיר מינימום שנתי. הרחבה לכל הרשתות. בסוף השלב: השקה ב-App Store בחינם.</div></div>
+  <div class="ph"><div class="w">שלב 2<small>~2 חודשים</small></div><div>סריקת קבלה, פיצול סל ומסלול, זיהוי מבצעים מטעים, מחיר ליחידת מידה, דשבורד הוצאות ורשימה משותפת. מנוי Pro ב-StoreKit 2.</div></div>
+  <div class="ph"><div class="w">שלב 3<small>צמיחה</small></div><div>סוכן AI, "קנה או חכה", Widget ו-Live Activity, אנדרואיד, API בתשלום ודשבורדים ל-B2B.</div></div>
+ </div>
+</div></section>
+
+<section class="band alt" id="money"><div class="wrap">
+ <h2>מנוי Pro ונתוני B2B הם שני מקורות ההכנסה המרכזיים</h2>
+ <p>המדד בצד ימין הוא הערכה גסה של פוטנציאל ההכנסה, לצורך תיעדוף בלבד.</p>
+ <div class="money" id="mrows"></div>
+ <h3>מה כלול במנוי Pro (15–20 ₪ לחודש)</h3>
+ <p>התראות בלי הגבלה, סריקת קבלות, סוכן AI, פיצול סל, היסטוריה מלאה ודשבורד הוצאות. ה-pitch: האפליקציה מציגה כמה חסכת החודש, מול 15 ₪ של מנוי.</p>
+</div></section>
+
+<section class="band" id="open"><div class="wrap">
+ <h2>חמש החלטות שנסגרו</h2>
+ <div class="scroll"><table class="stack">
+  <thead><tr><th>נושא</th><th>החלטה</th><th>מה זה אומר במימוש</th></tr></thead>
+  <tbody>
+   <tr><td>שם האפליקציה</td><td>איפה זול?</td><td>שם באפליקציה, ב-App Store ובדומיין. לבדוק שהשם פנוי ב-App Store ולתפוס דומיין.</td></tr>
+   <tr><td>שרת</td><td>השרת הקיים, שיש בו מספיק זיכרון</td><td>Docker Compose עם scraper, ‏PostgreSQL/Timescale, ‏Redis ו-FastAPI על אותו שרת.</td></tr>
+   <tr><td>מוצרים בלי ברקוד אחיד</td><td>מוצגים בדיוק כמו בטבלאות של הרשתות</td><td>בלי מיפוי ידני. ברקוד גלובלי (ItemType 1) מאפשר השוואה בין רשתות. קוד פנימי (ItemType 0) מוצג כפריט של אותה רשת, בשם ובמחיר שלה.</td></tr>
+   <tr><td>מחיר מועדון</td><td>מוצג בנפרד</td><td>ליד כל מחיר יש שורת "מחיר מועדון" כשיש מבצע club_only. המשתמש מסמן באיזה רשתות הוא חבר, והסל הזול מחושב בהתאם.</td></tr>
+   <tr><td>אונליין מול סניף</td><td>הפרדה מלאה</td><td>לכל סניף יש channel עם הערך store או online. בתוצאות יש לשוניות "בסניף" ו"באתר", והמשתמש בוחר מה לכלול בהשוואה.</td></tr>
+  </tbody>
+ </table></div>
+</div></section>
+
+<footer>
+ מקורות: <a href="https://www.gov.il/he/departments/legalInfo/cpfta_prices_regulations">שקיפות מחירים, gov.il</a> · <a href="https://github.com/erlichsefi/israeli-supermarket-scarpers">il-supermarket-scraper</a> · <a href="https://pypi.org/project/israeli-prices/">israeli-prices</a> · <a href="https://apps.apple.com/il/app/pricez/id475190969">Pricez ב-App Store</a>
+</footer>
+
+<script>
+{
+const rows=[
+ ["מנוי Pro (Freemium)",90,"גבוה",1],
+ ["נתונים מצטברים ל-B2B",95,"גבוה",1],
+ ["מבצעים ממומנים",60,"בינוני",0],
+ ["קאשבק מיצרנים",55,"בינוני",0],
+ ["עמלות שותפים",40,"בינוני",0],
+ ["API בתשלום",35,"נמוך-בינוני",0],
+ ["White label",45,"בינוני",0]
+];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+document.getElementById("mrows").innerHTML=rows.map(r=>`<div class="mrow"><b>${esc(r[0])}</b><div class="meter"><i class="${r[3]?"top":""}" style="width:${r[1]}%"></i></div><em>${esc(r[2])}</em></div>`).join("");
+const btn=document.getElementById("copy");
+btn.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(document.getElementById("sql").textContent);btn.textContent="הועתק";}catch(e){btn.textContent="סמן והעתק ידנית";}setTimeout(()=>btn.textContent="העתקה",1800);});
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+# Applies only when scraper/ itself is the build context (a standalone scraper build).
+# docker-compose.yml builds backend/Dockerfile with the REPO ROOT as context; Docker then
+# reads /.dockerignore (or backend/Dockerfile.dockerignore), not this file.
+.venv/
+**/__pycache__/
+**/*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+tests/
+.env
+*.log
+dumps/
