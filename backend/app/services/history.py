@@ -32,7 +32,7 @@ from app.schemas.products import (
 
 LOCAL_TZ = "Asia/Jerusalem"
 DEFAULT_DAYS = 365
-# prices keeps 13 months (retention policy); asking for more returns nothing extra.
+# prune_prices keeps 13 months plus the price in force before them; asking for more adds nothing.
 MAX_DAYS = 400
 
 _TODAY_SQL = text("SELECT (now() AT TIME ZONE :tz)::date")

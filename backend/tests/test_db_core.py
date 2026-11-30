@@ -74,9 +74,18 @@ def test_timescale_setup(db_session: Session) -> None:
             )
         ).all()
     )
-    assert set(jobs) == {"policy_compression", "policy_retention"}
+    # 0005 replaced the blanket retention policy with the prune_prices job (keeps the price
+    # in force); a custom job has no hypertable_name, so only compression is listed here.
+    assert set(jobs) == {"policy_compression"}
     assert jobs["policy_compression"] == "30 days"
-    assert jobs["policy_retention"] in ("1 year 1 mon", "13 mons")
+    prune = db_session.execute(
+        text(
+            "SELECT config->>'keep', schedule_interval FROM timescaledb_information.jobs "
+            "WHERE proc_name = 'prune_prices'"
+        )
+    ).one()
+    assert prune[0] == "13 months"
+    assert str(prune[1]) == "1 day, 0:00:00"
     seg = dict(
         db_session.execute(
             text(

@@ -152,6 +152,22 @@ jobs:
             exit 1
           fi
 
+      # xcodebuild echoes command-line build settings (incl. EIFOZOL_SERVER_URL) into the logs.
+      # Secret masking covers only the live step output, not files, so scrub before publishing.
+      - name: Scrub server address from logs
+        if: always()
+        env:
+          EIFOZOL_SERVER_URL: ${{ secrets.EIFOZOL_SERVER_URL }}
+        run: |
+          [ -n "$EIFOZOL_SERVER_URL" ] || exit 0
+          HOST=$(printf '%s' "$EIFOZOL_SERVER_URL" | sed -E 's#^[a-zA-Z]+://##; s#[/:].*$##')
+          export HOST
+          for f in build-sim.log build-test.log build-device.log; do
+            [ -f "$f" ] || continue
+            /usr/bin/perl -pi -e 'BEGIN { $u = quotemeta($ENV{EIFOZOL_SERVER_URL}); $h = quotemeta($ENV{HOST}) } s/$u/<server-url>/g; s/$h/<server-host>/g' "$f"
+            if grep -qF "$HOST" "$f"; then echo "::error::server host still present in $f"; rm -f "$f"; fi
+          done
+
       - name: Upload build logs
         if: always()
         uses: actions/upload-artifact@v4

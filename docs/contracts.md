@@ -51,7 +51,7 @@ infra/                           Dockerfiles live next to their service; infra/ 
 - `promotions`: + `reward_type SMALLINT`, `is_gift BOOLEAN DEFAULT false`, `updated_at TIMESTAMPTZ`, `UNIQUE (store_id, promo_code)`; `promotion_items` gets `ON DELETE CASCADE`.
 - `users`: + `device_id TEXT UNIQUE`, `created_at TIMESTAMPTZ DEFAULT now()`, `home_lat/home_lon` not needed (use `home_geom`).
 - `ingested_files`: `file_name TEXT PRIMARY KEY, chain_slug TEXT, kind TEXT CHECK (kind IN ('stores','price','pricefull','promo','promofull')), store_code TEXT, file_ts TIMESTAMPTZ, sha256 TEXT, status TEXT CHECK (status IN ('queued','done','failed','skipped')), error TEXT, received_at TIMESTAMPTZ DEFAULT now(), processed_at TIMESTAMPTZ`.
-- Timescale: `prices` hypertable; compression `segmentby store_id, barcode`, `orderby observed_at DESC`, policy after 30 days; retention policy 13 months (12 months shown + margin).
+- Timescale: `prices` hypertable; compression `segmentby store_id, barcode`, `orderby observed_at DESC`, policy after 30 days; no blanket retention: the daily `prune_prices` job (migration 0005) deletes rows older than 13 months except, per store+barcode, the last row before the cutoff (the price in force), so unchanged prices never disappear.
 - Materialized views `current_prices` (as schema.sql, plus `unit_price`) and `yearly_min`; refreshed `CONCURRENTLY` by the parser after each batch.
 - All FKs to `products`/`stores` exist; `list_items`/`favorites` cascade on list/user delete.
 
@@ -97,8 +97,8 @@ DB (Alembic 0003):
 - `current_prices` index `(barcode) INCLUDE (store_id, price)`; the parser runs `VACUUM (ANALYZE)` on both views after each refresh.
 - `promo_code` may be `<PromotionID>~<8 hex>` when one PromotionID carries several price terms.
 - Employee-club promotions are dropped, not stored hidden. **(the owner)**
-- `PRICE_HEARTBEAT_DAYS` defaults to 0 (insert only on change). With 0, a price unchanged for 13 months is deleted by retention. **(the owner)**
-- Items that disappear from a PriceFull stay in `current_prices` at their last price until retention. **(the owner)**
+- `PRICE_HEARTBEAT_DAYS` defaults to 0 (insert only on change). With 0 nothing is lost: `prune_prices` always keeps the price in force.
+- Items that disappear from a PriceFull stay in `current_prices` at their last price (prune keeps the price in force); detecting delisted items is a known gap. **(the owner)**
 
 Ingest / parser:
 - `ingested_files.file_name` = upload base name without `.gz`/`.xml` + `.xml`; `sha256` is over the decompressed XML; archive `RAW_ARCHIVE_DIR/<SLUG>/<file date, Asia/Jerusalem>/<file_name>.gz`.
