@@ -1,6 +1,7 @@
 # התקנת איפה זול? על השרת
 
-> **גרסה אוטומטית:** `sudo EIFOZOL_DOMAIN=api.example.com bash infra/install-server.sh` מריץ את שלבים 0–8 ו-11 עם כל הבדיקות, ומחבר את רשימת הקניות (`webapp/`) ל-API.
+> **גרסה אוטומטית:** `sudo EIFOZOL_UNDER_SITE=shop.example.com bash infra/install-server.sh` מריץ את שלבים 0–8 ו-11 עם כל הבדיקות, ומחבר את רשימת הקניות (`webapp/`) ל-API.
+> בלי דומיין נפרד: רק נקודת ההעלאה של המחשב וה-health נחשפות, תחת `https://shop.example.com/eifo-zol/` של אתר קיים (`infra/nginx/eifo-zol-under-site.conf`), ורשימת הקניות מגיעה לשאר דרך `127.0.0.1`. אם רוצים דומיין משלו (לאפליקציית ה-iOS בהמשך): `EIFOZOL_DOMAIN=api.example.com` במקום, ואז שלבים 7–8 למטה.
 
 את כל הפקודות כאן מריצים על השרת, לפי הסדר. כל שלב נגמר בבדיקה, ולא ממשיכים לשלב הבא לפני שהבדיקה עברה.
 

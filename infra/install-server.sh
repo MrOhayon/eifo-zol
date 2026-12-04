@@ -1,11 +1,18 @@
 #!/usr/bin/env bash
-# Installs "איפה זול?" (eifo-zol) on this server with Docker Compose, puts it behind nginx + HTTPS at
-# $EIFOZOL_DOMAIN, and connects the shopping list web app (webapp/, live in /opt/shopping-server) to its API.
+# Installs "איפה זול?" (eifo-zol) on this server with Docker Compose, exposes it through nginx + HTTPS, and
+# connects the shopping list web app (webapp/, live in /opt/shopping-server) to its API.
+# Two ways to expose it (pick one):
+#   EIFOZOL_UNDER_SITE=shop.example.com  no host name of its own: only the PC's upload endpoint and health, under
+#                                        https://shop.example.com/eifo-zol/ of that existing HTTPS site
+#                                        (infra/nginx/eifo-zol-under-site.conf). The shopping list reaches the rest
+#                                        on 127.0.0.1. Nothing new in DNS, no new certificate.
+#   EIFOZOL_DOMAIN=api.example.com       a site of its own with a certificate (infra/nginx/eifo-zol.conf), for the
+#                                        iOS app later.
 # The scripted form of infra/deploy.he.md: its steps 0-8, then its step 11 (here step 9). Its step 9
 # (server-side scraping) is skipped on purpose: the Windows PC (Israeli IP) downloads all six chains and
 # uploads them (deploy.he.md step 10).
 #
-# Run as root:  sudo EIFOZOL_DOMAIN=api.example.com bash infra/install-server.sh
+# Run as root:  sudo EIFOZOL_UNDER_SITE=shop.example.com bash infra/install-server.sh
 # Optional:     INGEST_TOKEN=<64 hex>  the token the Windows PC already has in its .env. Without it a new one
 #               is generated, and must then be copied to the PC (infra/windows/README.he.md).
 # Safe to re-run: every step checks what already exists. It never deletes data volumes, never
@@ -13,6 +20,7 @@
 set -euo pipefail
 
 DOMAIN="${EIFOZOL_DOMAIN:-}"
+UNDER="${EIFOZOL_UNDER_SITE:-}"
 DIR=/opt/eifo-zol
 REPO=https://github.com/MrOhayon/eifo-zol.git
 SHOP_DIR=/opt/shopping-server
@@ -26,8 +34,11 @@ wait_for() { # $1 = seconds, rest = command
   return 1
 }
 
-[ "$(id -u)" = 0 ] || die "run as root (sudo EIFOZOL_DOMAIN=... bash infra/install-server.sh)"
-[ -n "$DOMAIN" ] || die "set EIFOZOL_DOMAIN to the API's public host name"
+[ "$(id -u)" = 0 ] || die "run as root (sudo EIFOZOL_UNDER_SITE=... bash infra/install-server.sh)"
+if [ -n "$UNDER" ] && [ -n "$DOMAIN" ]; then die "set EIFOZOL_UNDER_SITE or EIFOZOL_DOMAIN, not both"; fi
+if [ -n "$UNDER" ]; then HOST=$UNDER; BASE="https://$UNDER/eifo-zol"
+elif [ -n "$DOMAIN" ]; then HOST=$DOMAIN; BASE="https://$DOMAIN"
+else die "set EIFOZOL_UNDER_SITE=<an existing HTTPS site on this server> (or EIFOZOL_DOMAIN=<a host name of its own>)"; fi
 TOKEN_NEW=0
 if [ -n "${INGEST_TOKEN:-}" ]; then
   [[ "$INGEST_TOKEN" =~ ^[0-9a-f]{64}$ ]] || die "INGEST_TOKEN must be 64 hex chars"
@@ -45,10 +56,16 @@ ok "nginx $(nginx -v 2>&1 | sed 's/.*\///')"
 command -v git >/dev/null || { apt-get update -qq && apt-get install -y -qq git; }
 command -v certbot >/dev/null || { apt-get update -qq && apt-get install -y -qq certbot python3-certbot-nginx; }
 ok "certbot $(certbot --version 2>&1 | awk '{print $2}')"
-DNS_IP=$(getent hosts "$DOMAIN" | awk '{print $1}' | head -1 || true)
-[ -n "$DNS_IP" ] || die "DNS: $DOMAIN does not resolve"
-if hostname -I | tr ' ' '\n' | grep -qx "$DNS_IP"; then ok "DNS $DOMAIN -> $DNS_IP (this server)"
-else die "DNS: $DOMAIN -> $DNS_IP, which is not one of this server's addresses ($(hostname -I))"; fi
+DNS_IP=$(getent hosts "$HOST" | awk '{print $1}' | head -1 || true)
+[ -n "$DNS_IP" ] || die "DNS: $HOST does not resolve"
+if hostname -I | tr ' ' '\n' | grep -qx "$DNS_IP"; then ok "DNS $HOST -> $DNS_IP (this server)"
+else die "DNS: $HOST -> $DNS_IP, which is not one of this server's addresses ($(hostname -I))"; fi
+if [ -n "$UNDER" ]; then
+  SITE_CONF=$(grep -lsE "^[[:space:]]*server_name[[:space:]].*\b${UNDER//./\\.}\b" /etc/nginx/sites-enabled/* /etc/nginx/conf.d/*.conf 2>/dev/null | xargs -r grep -l ssl_certificate | head -1 || true)
+  [ -n "$SITE_CONF" ] || die "no enabled nginx site with server_name $UNDER and a certificate"
+  SITE_CONF=$(readlink -f "$SITE_CONF")
+  ok "site for /eifo-zol/: $SITE_CONF"
+fi
 
 # disk: Timescale, the raw archive (~7GB after pruning) and the image builds share the disk with
 # the other sites on this server. A full disk would take them all down, so require headroom.
@@ -101,7 +118,7 @@ else
     -e "s|^TEST_DATABASE_URL=.*|TEST_DATABASE_URL=|" \
     -e "s|^JWT_SECRET=.*|JWT_SECRET=$(openssl rand -hex 32)|" \
     -e "s|^INGEST_TOKEN=.*|INGEST_TOKEN=${INGEST_TOKEN}|" \
-    -e "s|^UPLOAD_URL=.*|UPLOAD_URL=https://${DOMAIN}/v1/ingest/files|" \
+    -e "s|^UPLOAD_URL=.*|UPLOAD_URL=${BASE}/v1/ingest/files|" \
     .env
   unset PG_PASS
   grep -q '^SERVER_SCRAPERS=' .env || echo 'SERVER_SCRAPERS=' >> .env
@@ -155,6 +172,63 @@ wait_for 90 curl -fsS "http://127.0.0.1:$API_PORT/v1/health" || { docker compose
 docker compose ps
 ok "health: $(curl -fsS "http://127.0.0.1:$API_PORT/v1/health")"
 
+# ------------------------------------------------------------------ 7+8. nginx (+ HTTPS)
+if [ -n "$UNDER" ]; then
+say "7. nginx: /eifo-zol/ under $UNDER (no host name of its own)"
+SNIP=/etc/nginx/snippets/eifo-zol-under-site.conf
+INC="include $SNIP;"
+mkdir -p /etc/nginx/snippets
+sed -e "s/127\.0\.0\.1:8090/127.0.0.1:${API_PORT}/g" infra/nginx/eifo-zol-under-site.conf > "$SNIP.new"
+SNIP_OLD=""; if [ -f "$SNIP" ]; then SNIP_OLD="$SNIP.prev"; cp "$SNIP" "$SNIP_OLD"; fi
+mv "$SNIP.new" "$SNIP"
+SITE_BAK=""
+if ! grep -qF "$INC" "$SITE_CONF"; then
+  SITE_BAK="/root/nginx-$(basename "$SITE_CONF").before-eifo-zol.$(date +%Y%m%d-%H%M%S)"
+  cp -a "$SITE_CONF" "$SITE_BAK"
+  # insert the include after the server_name line of the server block that has the certificate (the 443 one)
+  python3 - "$SITE_CONF" "$UNDER" "$INC" <<'PY' || die "could not find the HTTPS server block for the site in $SITE_CONF"
+import re, sys
+path, host, inc = sys.argv[1:4]
+text = open(path, encoding="utf-8").read()
+blocks, depth, start = [], 0, None
+for m in re.finditer(r"\bserver\s*\{|[{}]", text):
+    tok = m.group(0)
+    if tok != "}" and tok != "{":
+        if depth == 0: start = m.start()
+        depth += 1
+    elif tok == "{": depth += 1
+    else:
+        depth -= 1
+        if depth == 0 and start is not None: blocks.append((start, m.end())); start = None
+name_re = re.compile(r"^[ \t]*server_name[ \t][^;]*\b" + re.escape(host) + r"\b[^;]*;[^\n]*\n", re.M)
+for a, b in blocks:
+    body = text[a:b]
+    if "ssl_certificate" in body:
+        m = name_re.search(body)
+        if m:
+            indent = re.match(r"[ \t]*", m.group(0)).group(0)
+            pos = a + m.end()
+            text = text[:pos] + indent + inc + "  # eifo-zol upload + health (infra/install-server.sh)\n" + text[pos:]
+            open(path, "w", encoding="utf-8").write(text)
+            sys.exit(0)
+sys.exit(1)
+PY
+fi
+if ! nginx -t; then
+  if [ -n "$SITE_BAK" ]; then cp -a "$SITE_BAK" "$SITE_CONF"; fi
+  if [ -n "$SNIP_OLD" ]; then mv "$SNIP_OLD" "$SNIP"; else rm -f "$SNIP"; fi
+  die "nginx -t failed; $SITE_CONF and the snippet were restored, nginx was not reloaded"
+fi
+rm -f "$SNIP_OLD"
+systemctl reload nginx
+ok "$SNIP included in $SITE_CONF${SITE_BAK:+ (backup: $SITE_BAK)}"
+say "8. HTTPS checks (the site's own certificate)"
+wait_for 10 curl -fsS "$BASE/v1/health" || die "$BASE/v1/health does not answer"
+H=$(curl -fsS "$BASE/v1/health"); ok "https health: $H"
+S=$(curl -s -o /dev/null -w '%{http_code}' "https://$UNDER/"); ok "the site itself still answers: $S"
+[ "$S" = 200 ] || die "https://$UNDER/ returned $S after the change (expected 200)"
+X=$(curl -s -o /dev/null -w '%{http_code}' "https://$UNDER/eifo-zol/v1/search?q=x"); ok "/eifo-zol/v1/search is not exposed: $X"
+else
 # ------------------------------------------------------------------ 7. nginx
 say "7. nginx"
 if [ -d /etc/nginx/sites-enabled ]; then CONF=/etc/nginx/sites-available/eifo-zol.conf; LINK=/etc/nginx/sites-enabled/eifo-zol.conf
@@ -190,6 +264,15 @@ ok "ingest without token -> 401"
 I=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $INGEST_TOKEN" "https://$DOMAIN/v1/ingest/files")
 [ "$I" = 422 ] || [ "$I" = 400 ] || echo "   note: ingest with the token and no file returned $I (expected 400/422)"
 ok "ingest with the token -> $I (the token is accepted)"
+fi
+
+if [ -n "$UNDER" ]; then
+  I=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/v1/ingest/files"); [ "$I" = 401 ] || die "ingest without token returned $I, expected 401"
+  ok "ingest without token -> 401"
+  I=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $INGEST_TOKEN" "$BASE/v1/ingest/files")
+  [ "$I" = 422 ] || [ "$I" = 400 ] || echo "   note: ingest with the token and no file returned $I (expected 400/422)"
+  ok "ingest with the token -> $I (the token is accepted)"
+fi
 
 # ------------------------------------------------------------------ 9. backups + raw-archive pruning
 say "9. daily backup + raw archive pruning"
@@ -210,11 +293,11 @@ if [ -d "$SHOP_DIR" ]; then
   chown "$OWN" "$SHOP_DIR/config.json"; chmod 644 "$SHOP_DIR/config.json"
   ok "$SHOP_DIR/config.json -> http://127.0.0.1:$API_PORT (the feature appears by itself once the first prices arrive)"
 else
-  echo "   note: $SHOP_DIR not found on this server; the shopping list must point at https://$DOMAIN instead (tell the owner)"
+  echo "   note: $SHOP_DIR not found on this server; the shopping list must point at $BASE instead (tell the owner)"
 fi
 
 say "DONE"
-echo "API:       https://$DOMAIN/v1/health"
+echo "API:       $BASE/v1/health   (PC uploads: $BASE/v1/ingest/files)"
 echo "last_ingest_at stays null until the PC uploads the first price files."
 if [ "$TOKEN_NEW" = 1 ]; then echo "note: a NEW INGEST_TOKEN was generated. Copy it to the Windows PC .env with: grep ^INGEST_TOKEN= $DIR/.env  (never in chats, reports or commits)"; fi
 echo "RESULT: OK"
