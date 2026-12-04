@@ -75,7 +75,7 @@ import sqlite3
 import sys
 import threading
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -1227,6 +1227,44 @@ def config_from_args(args: argparse.Namespace, environ: Mapping[str, str]) -> Ru
     return RunnerConfig.from_env(env)
 
 
+_STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM)
+
+
+def make_stop_handler(stop: threading.Event, main_pid: int) -> Callable[[int, object], None]:
+    """SIGINT/SIGTERM handler for ``loop``: the main process finishes its pass, then exits.
+
+    The library's ``multiprocessing.Pool`` forks its workers after this handler is installed and
+    ends every pass with ``Pool.terminate()`` (SIGTERM to each worker). A worker that inherited the
+    handler would only set its own copy of ``stop`` and keep running, so the parent waited for it
+    forever. In any process other than ``main_pid`` the handler restores the default action and
+    re-sends the signal, so the worker dies as ``terminate()`` expects.
+    """
+
+    def _stop(signum: int, _frame: object) -> None:
+        if os.getpid() != main_pid:
+            signal.signal(signum, signal.SIG_DFL)
+            os.kill(os.getpid(), signum)
+            return
+        log.info("signal %s received, stopping after this pass", signum)
+        stop.set()
+
+    return _stop
+
+
+def _default_stop_signals() -> None:
+    for sig in _STOP_SIGNALS:
+        signal.signal(sig, signal.SIG_DFL)
+
+
+def install_stop_handlers(stop: threading.Event) -> None:
+    handler = make_stop_handler(stop, os.getpid())
+    for sig in _STOP_SIGNALS:
+        signal.signal(sig, handler)
+    # Forked children start with the default actions (POSIX only; the pid check above covers the rest).
+    if hasattr(os, "register_at_fork"):
+        os.register_at_fork(after_in_child=_default_stop_signals)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -1254,13 +1292,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.command == "loop":
         stop = threading.Event()
-
-        def _stop(signum: int, _frame: object) -> None:
-            log.info("signal %s received, stopping after this pass", signum)
-            stop.set()
-
-        for sig in (signal.SIGINT, signal.SIGTERM):
-            signal.signal(sig, _stop)
+        install_stop_handlers(stop)
         run_loop(config, stop, scrapers=chains)
         return EXIT_OK
 
