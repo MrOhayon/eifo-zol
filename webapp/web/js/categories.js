@@ -7,6 +7,7 @@
  * Works with no data at all (everything classifies as "other").
  *
  * API: CATEGORIES, normalize, classify, byId, idForName, sortKey, suggest,
+ *      parseQuantity, cleanItemText, splitParts, parsePart, parseLine (free text → items),
  *      create(data) → a fresh engine over other data (used by tests / tools).
  */
 (function (root, factory) {
@@ -445,6 +446,374 @@
       if (Array.isArray(data)) data.forEach(one); else one(data);
     } catch (e) { /* malformed data → whatever was collected */ }
     return out;
+  }
+
+  // ------------------------------------------- free text → items (add bar + paste sheet)
+  // A count or weight is the quantity ("2 עגבניות", "חלב x3", "בשר טחון 2 ק"ג", "טונה, 4 קופסאות").
+  // A size is part of the name ("קולה 1.5", "1.5 ליטר חלב", "שמנת 38"): only a whole number up to 20 at the end counts.
+  var QTY_LIMIT = 10;              // the server's LIMITS.qty
+  var NUM = String.raw`\d+(?:[.,]\d+)?`;
+  var UNIT_COUNT = String.raw`(?:ק["״׳']?ג|קילו(?:גרם)?|גרם|גר['׳]?|ג['׳]|יח(?:['׳]|ידות|ידה)?|קופס(?:אות|ה|א|ת)|חבילות|חבילה|חב['׳]|שקיות|שקית|מארזים|מארז|פחיות|פחית|בקבוקים|בקבוק|צנצנות|צנצנת|זוגות|זוג|kgs?|gr?|pcs?|packs?)`;
+  var UNIT_SIZE = String.raw`(?:ליטר|ליט['׳]|ל['׳]|מ["״]?ל|סמ["״]ק|ml|lt?r?|cc)`;
+  var UNIT_END = String.raw`(?=$|[\s.,;)])`;
+  var RE_X_TAIL = new RegExp(String.raw`^(.+?)(?:\s+[xX]|\s*[×*])\s*(${NUM})$`);
+  var RE_X_HEAD = new RegExp(String.raw`^(${NUM})\s*(?:[xX×*])(?![A-Za-z])\s*(.+)$`);   // "2 Xixo" is not "2x ixo"
+  var RE_SIZE_HEAD = new RegExp(String.raw`^${NUM}\s*${UNIT_SIZE}${UNIT_END}`, 'i');
+  var RE_UNIT_HEAD = new RegExp(String.raw`^(${NUM})\s*(${UNIT_COUNT})\.?\s+(.+)$`, 'i');
+  var RE_NUM_HEAD = new RegExp(String.raw`^(${NUM})\s+(.+)$`);
+  var RE_UNIT_TAIL = new RegExp(String.raw`^(.+?)\s+(${NUM})\s*(${UNIT_COUNT})\.?$`, 'i');
+  var RE_INT_TAIL = /^(.+?)\s+(\d{1,2})$/;
+  var RE_QTY_ONLY = new RegExp(String.raw`^\s*(?:[xX×*]\s*)?(${NUM})\s*(${UNIT_COUNT})?\.?\s*$`, 'i');
+  var RE_SIZE_ONLY = new RegExp(String.raw`^\s*${NUM}\s*${UNIT_SIZE}\.?\s*$`, 'i');
+  // "3 ב 1", "2 in 1" is a product type, not a count
+  var RE_IN_ONE_HEAD = /^\d+\s*(?:ב|in)\s*-?\s*\d+(?=\s|$)/i;
+  var RE_IN_ONE_TAIL = /(?:^|\s)\d+\s*(?:ב|in)\s*-?\s*\d+$/i;
+  // a number after one of these is a size or a model ("חיתולים מידה 4", "פסטה מס' 8"), not a count
+  var SIZE_MARKERS = /^(?:מידה|במידה|מס['׳"]?|מספר|גודל|שלב|סוג|דגם|#)$/;
+  // a vitamin letter or a protection code before a number is part of the name ("B 12", "D 3", "SPF 15");
+  // after a clothing / egg size or a word like "MAX" / "ZERO" the number is a count
+  var RE_LATIN_CODE = /^(?:[A-K]|Q|SPF|UPF|UV|UVA|UVB)$/;
+  var CLOTH_SIZES = /^(?:XS|S|M|L|XL|XXL|XXXL)$/;
+  // names that start with a number ("7 אפ")
+  var RE_NUM_NAME = /^7\s*-?\s*(?:אפ|up)$/i;
+  // Hebrew number words at the start ("שתי חלב", "שלושה קופסאות טונה")
+  var NUM_WORDS = {
+    'שתי': 2, 'שני': 2, 'שתיים': 2, 'שניים': 2, 'שלוש': 3, 'שלושה': 3, 'ארבע': 4, 'ארבעה': 4,
+    'חמש': 5, 'חמישה': 5, 'שש': 6, 'שישה': 6, 'שבע': 7, 'שבעה': 7, 'שמונה': 8,
+    'תשע': 9, 'תשעה': 9, 'עשר': 10, 'עשרה': 10
+  };
+  var RE_WORD_HEAD = new RegExp(String.raw`^(\S+)\s+(?:(${UNIT_COUNT})\.?\s+)?(.+)$`, 'i');
+  var EMOJI_RE = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}]/gu;
+  var RE_BULLET = /^\s*(?:[-–—•*·▪●○◦✓✔☐☑]+|\[[ xX✓✔]?\]|\d{1,3}\)|\d{1,3}\.(?=\s))\s*/u;
+  var RE_LETTER = /[A-Za-zא-ת]/g;
+  function numQ(n) { return n.replace(',', '.'); }
+
+  function parseQuantity(s) {
+    s = String(s).trim().replace(/\s+/g, ' ');
+    function out(name, qty) {
+      name = name.trim();
+      if (!name || qty.length > QTY_LIMIT) return { name: s, qty: '' };
+      return { name: name, qty: qty };
+    }
+    var m;
+    if ((m = s.match(RE_X_TAIL))) return out(m[1], numQ(m[2]));
+    if ((m = s.match(RE_X_HEAD))) return out(m[2], numQ(m[1]));
+    if (RE_SIZE_HEAD.test(s) || RE_IN_ONE_HEAD.test(s) || RE_NUM_NAME.test(s)) return { name: s, qty: '' };
+    if ((m = s.match(RE_UNIT_HEAD))) return out(m[3], numQ(m[1]) + ' ' + m[2]);
+    if ((m = s.match(RE_NUM_HEAD))) return out(m[2], numQ(m[1]));
+    if ((m = s.match(RE_WORD_HEAD)) && NUM_WORDS[m[1]] && letters(m[3]) >= 3) {
+      return out(m[3], NUM_WORDS[m[1]] + (m[2] ? ' ' + m[2] : ''));
+    }
+    if ((m = s.match(RE_UNIT_TAIL))) return out(m[1], numQ(m[2]) + ' ' + m[3]);
+    if ((m = s.match(RE_INT_TAIL)) && +m[2] >= 1 && +m[2] <= 20 && !RE_IN_ONE_TAIL.test(s)) {
+      var prev = m[1].split(' ').pop();
+      if (!SIZE_MARKERS.test(prev) && !(RE_LATIN_CODE.test(prev) && !CLOTH_SIZES.test(prev))) return out(m[1], m[2]);
+    }
+    return { name: s, qty: '' };
+  }
+
+  // Message filler around an item ("ואולי תביא כם כרעיים לפי מבצע שיהיה בבית" → "כרעיים").
+  // Only these words go; whatever else is in the text (flavour, colour, brand, %, size) stays.
+  // Words are compared without punctuation; a leading ו ("ואולי", "ותביא") counts as the same word.
+  var LEAD_WORDS = idSet([
+    'אולי', 'גם', 'אז', 'רק', 'אפשר', 'יש', 'אין', 'לי', 'לנו', 'את',
+    'תביא', 'תביאי', 'תביאו', 'הבא', 'הביאי', 'תקנה', 'תקני', 'תקנו',
+    'תקח', 'תיקח', 'תקחי', 'תיקחי', 'תקחו', 'תיקחו', 'קח', 'קחי', 'קחו',
+    'צריך', 'צריכה', 'צריכים', 'צריכות', 'חסר', 'חסרה', 'חסרים', 'חסרות',
+    'נגמר', 'נגמרה', 'נגמרו', 'נגמרים', 'תזכור', 'תזכרי', 'תזכרו', 'תזכורי', 'לזכור',
+    'לקנות', 'לקחת', 'להביא', 'בבקשה', 'בבקשא', 'פליז', 'please', 'plz', 'pls', 'תודה', 'תודות',
+    'כמה', 'כם', 'קצת', 'עוד', 'הרבה', 'יותר', 'דחוף', 'כבר',
+    'תבאי', 'תבאו', 'תביה', 'תבא', 'כמא',                                      // common typos
+    'אה', 'אהה', 'אמ', 'אממ', 'נו'                                             // interjections
+  ]);
+  var LEAD_PHRASES = [
+    ['אם', 'יש', 'במבצע'], ['אם', 'יש', 'מבצע'],
+    ['אל', 'תשכח'], ['אל', 'תשכחי'], ['אל', 'תשכחו'], ['לא', 'לשכוח'], ['תודה', 'רבה'],
+    ['אם', 'יש'], ['אם', 'אפשר'], ['אם', 'תמצא'], ['אם', 'תמצאי']
+  ];
+  // the verbs a request hangs on: whatever stands before one in a condition or chit-chat is message
+  // ("אם אתה כבר שם תביא חלב", "כשאתה בסופר תביא לחם", "יאללה תביא חלב")
+  var REQUEST_VERBS = idSet([
+    'תביא', 'תביאי', 'תביאו', 'הבא', 'הביאי', 'תקנה', 'תקני', 'תקנו', 'תקח', 'תיקח', 'תקחי', 'תיקחי', 'תקחו', 'תיקחו',
+    'קח', 'קחי', 'קחו', 'לקנות', 'לקחת', 'להביא', 'תשכח', 'תשכחי', 'תשכחו', 'לשכוח', 'תזכור', 'תזכרי', 'תזכרו', 'תזכורי',
+    'תבאי', 'תבאו', 'תביה', 'תבא'
+  ]);
+  var FORGET_VERBS = idSet(['תשכח', 'תשכחי', 'תשכחו', 'לשכוח']);
+  var RE_CONDITION = /^ו?(?:אם|כש[אתנהי]\S*|אחרי|לפני|בדרך)$/;
+  // a negated request is no item ("לא צריך חלב", "אין צורך", "כבר יש"); a bare "אין" is a request ("אין חלב")
+  var NEG_PHRASES = [
+    ['לא', 'צריך'], ['לא', 'צריכה'], ['לא', 'צריכים'], ['לא', 'צריכות'], ['לא', 'חסר'], ['לא', 'חסרים'],
+    ['לא', 'תביא'], ['לא', 'תביאי'], ['לא', 'תביאו'], ['אל', 'תביא'], ['אל', 'תביאי'], ['אל', 'תביאו'],
+    ['אל', 'תקנה'], ['אל', 'תקני'], ['אל', 'תקנו'], ['לא', 'לקנות'], ['לא', 'להביא'],
+    ['אין', 'צורך'], ['כבר', 'יש'], ['יש', 'כבר'],
+    ['קניתי'], ['קנינו'], ['הבאתי'], ['הבאנו'], ['לקחתי'], ['לקחנו'], ['קיבלתי'], ['קיבלנו']   // done, not asked ("קניתי חלב")
+  ];
+  // a trailing qualifier ("לפי מבצע", "שיהיה בבית", "לשבת"); longest first
+  var TAIL_PHRASES = [
+    ['אם', 'יש', 'במבצע'], ['אם', 'יש', 'מבצע'], ['אם', 'זה', 'זול'], ['אם', 'זה', 'במבצע'], ['שיהיה', 'לנו', 'בבית'],
+    ['אולי'], ['דחוף'], ['בדחיפות'],
+    ['אם', 'יש'], ['אם', 'זול'], ['אם', 'אפשר'], ['אם', 'תמצא'], ['אם', 'תמצאי'], ['אם', 'במבצע'],
+    ['לפי', 'מבצע'], ['לפי', 'המבצע'], ['שיהיה', 'בבית'], ['שיהיה', 'לנו'], ['תודה', 'רבה'],
+    ['במבצע'], ['שיהיה'], ['בבית'], ['לבית'], ['הביתה'], ['לשבת'], ['למחר'], ['להיום'], ['לערב'], ['לשבוע'],
+    ['עכשיו'], ['בבקשה'], ['בבקשא'], ['פליז'], ['please'], ['plz'], ['pls'], ['תודה'], ['גם']
+  ];
+  // one-word qualifiers that can also be part of a product ("נרות לשבת", "חלה לשבת"): kept when the dictionary says so
+  var TAIL_SOFT = idSet(['לשבת', 'בבית', 'לבית', 'הביתה', 'למחר', 'להיום', 'לערב', 'לשבוע']);
+  // chit-chat ("אני בדרך", "תתקשר כשאתה שם", "מה שלומך"): a line with one of these that names no product is no item
+  var CHAT_WORDS = idSet([
+    'אני', 'אתה', 'אנחנו', 'אתם', 'אתן', 'הוא', 'היא', 'הם', 'שלומך', 'שלומכם', 'מה', 'מתי', 'איפה', 'למה', 'איך',
+    'בדרך', 'מגיע', 'מגיעה', 'מגיעים', 'הגעתי', 'הגענו', 'יצאתי', 'יוצא', 'יוצאת', 'תתקשר', 'תתקשרי', 'תתקשרו',
+    'תענה', 'תעני', 'כשאתה', 'כשאת', 'כשאתם', 'כשתגיע', 'כשתגיעי', 'שם', 'פה', 'כאן', 'כבר', 'רגע', 'מחכה', 'מחכים',
+    'היי', 'הי', 'שלום', 'אהלן', 'בוקר', 'לילה', 'סבבה', 'אוקיי', 'אוקי', 'ok', 'okay', 'יאללה', 'כן', 'לא', 'נכון',
+    'טוב', 'מעולה', 'בסדר', 'ביי', 'להתראות', 'נשיקות', 'אוהב', 'אוהבת',
+    'משהו', 'נוסף', 'נוספת', 'נוספים', 'צורך', 'יודע', 'יודעת', 'בטוח', 'בטוחה',
+    'קיבלתי', 'קיבלנו', 'הבאתי', 'הבאנו', 'קניתי', 'קנינו', 'לקחתי', 'לקחנו'
+  ]);
+  // chit-chat words that are also part of products ("ג'ל פה", "קרם לילה", "דגני בוקר"): they mark a chat line
+  // only when every word of it is chit-chat ("לילה טוב", "כן", "פה")
+  var CHAT_WEAK = idSet(['פה', 'שם', 'כאן', 'לילה', 'בוקר', 'טוב', 'כן', 'לא', 'כבר']);
+  var RE_LAUGH = /^(?:ח{3,}|ה{3,}|lol|haha+)$/;
+  // a flavour context: "יוגורט בטעם תות ובננה" is one product, not two
+  var FLAVOR_CTX = idSet(['בטעם', 'בניחוח', 'עם', 'ברוטב', 'במילוי']);
+
+  function bareWord(tok) { return String(tok).replace(/[^א-תA-Za-z0-9%]/g, '').toLowerCase(); }
+  // a word typed with a stretched letter ("בבקשהה", "אוליי", "תביאאא") → its plain form; only for filler lookups
+  // (a doubled last letter only in words of 4+ letters: "ליי" is a brand, not "לי")
+  function unstretch(w) { w = w.replace(/(.)\1{2,}/g, '$1'); return w.length >= 4 ? w.replace(/(.)\1$/, '$1') : w; }
+  function inSet(set, tok) {
+    var w = bareWord(tok);
+    if (!w) return false;
+    var forms = [w], u = unstretch(w);
+    if (u !== w && u.length > 1) forms.push(u);
+    for (var i = 0; i < forms.length; i++) {
+      var f = forms[i];
+      if (set[f] === true || (f.length > 2 && f.charAt(0) === 'ו' && set[f.slice(1)] === true)) return true;
+    }
+    return false;
+  }
+  function phraseAt(toks, at, phrase) {
+    if (at < 0 || at + phrase.length > toks.length) return false;
+    for (var i = 0; i < phrase.length; i++) {
+      var w = bareWord(toks[at + i]), u = unstretch(w);
+      var hit = function (x) { return x === phrase[i] || (i === 0 && x === 'ו' + phrase[i]); };
+      if (!hit(w) && !hit(u)) return false;
+    }
+    return true;
+  }
+  function letters(s) { var m = String(s).match(RE_LETTER); return m ? m.length : 0; }
+
+  // the parts of the parser that ask the classifier (an engine built by create())
+  function textParser(classify, normalize) {
+    function headFiller(toks) {
+      for (var p = 0; p < LEAD_PHRASES.length; p++) if (phraseAt(toks, 0, LEAD_PHRASES[p])) return LEAD_PHRASES[p].length;
+      return inSet(LEAD_WORDS, toks[0]) ? 1 : 0;
+    }
+    function tailFiller(toks) {
+      for (var p = 0; p < TAIL_PHRASES.length; p++) {
+        var ph = TAIL_PHRASES[p], at = toks.length - ph.length;
+        if (!phraseAt(toks, at, ph)) continue;
+        if (ph.length === 1 && TAIL_SOFT[ph[0]]) {
+          var c = classify(toks.join(' '));
+          var hit = c && c.matched ? normalize(c.matched).split(' ') : [];
+          if (hit.indexOf(normalize(ph[0])) >= 0) continue;            // "נרות לשבת" is the product
+        }
+        return ph.length;
+      }
+      return 0;
+    }
+    function negated(toks) {
+      for (var p = 0; p < NEG_PHRASES.length; p++) if (phraseAt(toks, 0, NEG_PHRASES[p])) return true;
+      return false;
+    }
+    function chatTok(t) { return inSet(CHAT_WORDS, t) || RE_LAUGH.test(bareWord(t)); }
+    function messageTok(t) { return inSet(LEAD_WORDS, t) || chatTok(t); }
+    // "<condition or chit-chat> <request verb> item": how many words to drop in front of the item,
+    // -1 when the request is negated ("טוב לא צריך חלב"), 0 when there is no such request
+    function requestPreamble(toks) {
+      for (var i = 1; i < toks.length - 1; i++) {
+        if (!inSet(REQUEST_VERBS, toks[i])) continue;
+        var before = toks.slice(0, i), prev = bareWord(before[before.length - 1]), neg = false;
+        if (prev === 'לא' || prev === 'אל') {
+          before = before.slice(0, -1);
+          if (!inSet(FORGET_VERBS, toks[i])) neg = true;                     // "אל תשכח" is a reminder, "לא תביא" is not
+        }
+        if (before.length && !RE_CONDITION.test(bareWord(before[0])) && !before.every(messageTok)) continue;
+        return neg ? -1 : i + 1;
+      }
+      return 0;
+    }
+    // a condition after the item ends it ("גבינה אם יש מבצע אם לא אז לא" → "גבינה")
+    function conditionTail(toks) {
+      for (var i = 1; i < toks.length; i++) {
+        var w = bareWord(toks[i]);
+        if (w === 'אם' || w === 'ואם') return toks.length - i;
+      }
+      return 0;
+    }
+    // a word the dictionary knows as the start of this text ("בשר" in "בשר טחון")
+    function knownHead(toks) {
+      var c = classify(toks.join(' '));
+      if (!c || !c.matched || c.id === 'other') return false;
+      return normalize(c.matched).split(' ')[0] === normalize(bareWord(toks[0]));
+    }
+    // "ועגבניות" → "עגבניות", "(אל תשכח את) החלב" → "חלב": the ו / ה goes only when the dictionary knows the
+    // word without it and not with it ("ויסקי", "וופל", "הרינג", "הל" stay). A lone ה only after dropped filler.
+    function stripPrefix(toks, afterFiller) {
+      var t = toks[0], w = bareWord(t);
+      if (!w || t.charAt(0) !== w.charAt(0)) return toks;
+      var cuts = [];
+      if (w.length >= 5 && w.slice(0, 2) === 'וה') cuts.push(2);
+      if (w.length >= 4 && (w.charAt(0) === 'ו' || (w.charAt(0) === 'ה' && afterFiller))) cuts.push(1);
+      if (!cuts.length || knownHead(toks) || knownHead([t])) return toks;
+      for (var k = 0; k < cuts.length; k++) {
+        var rest = [t.slice(cuts[k])].concat(toks.slice(1));
+        if (!knownHead(rest)) continue;
+        if (t.charAt(cuts[k] - 1) !== 'ה' || rest.length < 2) return rest;
+        // "הבשר הטחון" → "בשר טחון" when the dictionary knows the whole name without the articles
+        var bare = rest.map(function (x, j) { return j && x.length >= 4 && x.charAt(0) === 'ה' ? x.slice(1) : x; });
+        var c = classify(bare.join(' '));
+        return c && c.matched && normalize(c.matched) === normalize(bare.join(' ')) ? bare : rest;
+      }
+      return toks;
+    }
+
+    // parseQuantity, except a number the dictionary keeps in the name ("אומגה 3")
+    function parseQty(s) {
+      var r = parseQuantity(s);
+      if (r.qty && /^\d+$/.test(r.qty)) {
+        var flat = String(s).trim().replace(/\s+/g, ' '), c = classify(flat), m = c && c.matched;
+        if (m && c.confidence >= 0.9 && m.split(/\s+/).pop() === r.qty && flat.split(' ').pop() === r.qty &&
+            flat.slice(-m.length) === m) return { name: flat, qty: '' };
+      }
+      return r;
+    }
+
+    // One item's text without the message around it. '' when nothing but filler or chit-chat is left
+    // ("תודה!", "אני בדרך", "👍", "לא צריך חלב"); the input unchanged if cleaning would leave under 2 letters.
+    function cleanItemText(line) {
+      var input = String(line == null ? '' : line).replace(/\s+/g, ' ').trim();
+      if (!input) return '';
+      var text = input.replace(EMOJI_RE, ' ').replace(/[!?¡¿…]+/g, ' ').replace(/\s+/g, ' ').trim()
+        .replace(/([^\d\s])\.+$/, '$1');
+      if (!text) return emojiAisle(input) ? input : '';                  // "🍌" is an item, "👍" / "❤️" are not
+      var toks = text.split(' '), dropped = false;
+      for (var guard = 0; toks.length && guard < 40; guard++) {
+        if (negated(toks)) return '';
+        var n = headFiller(toks);
+        if (n) { toks = toks.slice(n); dropped = true; continue; }
+        n = requestPreamble(toks);
+        if (n < 0) return '';
+        if (n) { toks = toks.slice(n); dropped = true; continue; }
+        n = tailFiller(toks) || conditionTail(toks);
+        if (n) { toks = toks.slice(0, toks.length - n); continue; }
+        break;
+      }
+      if (!toks.length) return '';
+      toks = stripPrefix(toks, dropped);
+      var out = toks.join(' ');
+      if (letters(out) < 2) return input;
+      var chat = toks.filter(chatTok);
+      // a weak chit-chat word ("פה", "לילה") marks chat only when the whole line is chit-chat
+      if (chat.length && (chat.length === toks.length || chat.some(function (t) { return !inSet(CHAT_WEAK, t); }))) {
+        var c = classify(parseQty(out).name);
+        if (c.id === 'other' || c.confidence < 0.5) return '';
+      }
+      return out;
+    }
+
+    function itemName(text) { var c = cleanItemText(text); return c ? parseQty(c).name : ''; }
+    function strong(name) { if (!name) return false; var c = classify(name); return c.id !== 'other' && c.confidence >= 0.5; }
+
+    // "עגבניות ומלפפונים", "חלב וגם לחם", "... ותביא גם לחם" → separate items. A word that starts with ו
+    // ("וופל", "ויסקי", "גלידה וניל") is split off only when both sides name a product.
+    function splitAnd(seg) {
+      var toks = seg.trim().split(/\s+/);
+      if (toks.length < 2) return [seg];
+      var out = [], cur = [toks[0]];
+      function flush() { if (cur.length) out.push(cur.join(' ')); cur = []; }
+      for (var i = 1; i < toks.length; i++) {
+        var t = toks[i], w = bareWord(t);
+        if (w === 'ו' || w === 'וגם') { flush(); continue; }
+        // a bare "גם" between two products ("במבה גם ביסלי", "תביא חלב גם לחם")
+        if (w === 'גם' && strong(itemName(cur.join(' '))) && strong(itemName(toks.slice(i + 1).join(' ')))) { flush(); continue; }
+        // "ו" glued to a count ("2 חלב ו3 לחם", "ו-3 לחם")
+        if (/^ו-?\d/.test(t)) { flush(); cur = [t.replace(/^ו-?/, '')]; continue; }
+        if (w.length > 2 && w.charAt(0) === 'ו') {
+          var rest = t.slice(1);
+          if (LEAD_WORDS[w.slice(1)] === true) { flush(); cur = [rest]; continue; }
+          if (cur.length && andSplits(cur, t, rest, toks.slice(i + 1))) { flush(); cur = [rest]; continue; }
+        }
+        cur.push(t);
+      }
+      flush();
+      return out.length > 1 ? out : [seg];
+    }
+    function andSplits(left, tok, rest, after) {
+      for (var i = 0; i < left.length; i++) if (FLAVOR_CTX[bareWord(left[i])] === true) return false;
+      var whole = classify(tok);
+      if (whole.matched && whole.confidence >= 0.9 && normalize(whole.matched) === normalize(tok)) return false;
+      return strong(itemName(left.join(' '))) && strong(itemName([rest].concat(after).join(' ')));
+    }
+
+    // one line → its items: split on ";", on commas that aren't decimals and on "ו" between products;
+    // a part that is only a count ("4 קופסאות", "x2") belongs to the item before it
+    function splitParts(line) {
+      var parts = [];
+      String(line).split(/;|,(?!\d)/).forEach(function (seg) {
+        if (!seg.trim()) return;
+        // a size alone ("שמן, 1 ליטר") is part of the item before it
+        if (RE_SIZE_ONLY.test(seg) && parts.length && !parts[parts.length - 1].attached) {
+          parts[parts.length - 1].raw = parts[parts.length - 1].raw.replace(/\s+$/, '') + ' ' + seg.trim();
+          return;
+        }
+        var q = seg.match(RE_QTY_ONLY);
+        if (q && parts.length && !parts[parts.length - 1].attached) {
+          var last = parts[parts.length - 1];
+          last.raw += ',' + seg;
+          last.qty = numQ(q[1]) + (q[2] ? ' ' + q[2] : '');
+          last.attached = true;
+        } else splitAnd(seg).forEach(function (s) { parts.push({ raw: s, qty: null, attached: false }); });
+      });
+      return parts;
+    }
+    // a part → {name, qty}; name '' when the part held no item
+    function parsePart(part) {
+      var text = part.attached ? part.raw.slice(0, part.raw.lastIndexOf(',')) : part.raw;
+      var clean = cleanItemText(text);
+      if (!clean) return { name: '', qty: '' };
+      var r = parseQty(clean);
+      if (part.attached && part.qty.length <= QTY_LIMIT) return { name: r.name, qty: part.qty };
+      return r;
+    }
+    // one pasted line (chat prefix already removed) → { items: [{name, qty}], skipped }
+    function parseLine(line) {
+      var items = [], skipped = 0;
+      splitParts(line).forEach(function (part) {
+        var src = part.raw.replace(RE_BULLET, '');
+        var noEmoji = src.replace(EMOJI_RE, '').replace(/\s+/g, ' ').trim();
+        var name, qty;
+        // filler around food emoji ("תביא 🍅🍅🍅") → the emoji are the item
+        var emo = (src.match(EMOJI_RE) || []).join('');
+        if (noEmoji && emo && !part.attached && !cleanItemText(noEmoji)) { src = emo; noEmoji = ''; }
+        if (!noEmoji) {                                                     // emoji only: keep a food one ("🍌🍌🍌" → 🍌 ×3)
+          var e = src.replace(/\s+/g, '');
+          if (!e || !emojiAisle(e)) { skipped++; return; }
+          var cps = Array.from(e.replace(/\u{FE0F}/gu, ''));
+          if (cps.length > 1 && cps.every(function (c) { return c === cps[0]; })) { name = cps[0]; qty = String(cps.length); }
+          else { name = e; qty = ''; }
+        } else {
+          if (noEmoji.length < 2 || /[:：]\s*$/.test(noEmoji)) { skipped++; return; }   // headers like "לסופר:"
+          var r = parsePart({ raw: src, qty: part.qty, attached: part.attached });
+          name = r.name.replace(EMOJI_RE, '').replace(/\s+/g, ' ').trim();
+          qty = r.qty;
+          if (!name) { skipped++; return; }
+        }
+        items.push({ name: name, qty: qty });
+      });
+      return { items: items, skipped: skipped };
+    }
+
+    return { parseQuantity: parseQty, cleanItemText: cleanItemText, splitParts: splitParts, parsePart: parsePart, parseLine: parseLine };
   }
 
   // ----------------------------------------------------------- engine factory
@@ -886,6 +1255,8 @@
       }
     }
 
+    var P = textParser(classify, normalize);
+
     return {
       CATEGORIES: CATEGORIES,
       normalize: normalize,
@@ -895,6 +1266,11 @@
       sortKey: sortKey,
       suggest: suggest,
       create: create,
+      parseQuantity: P.parseQuantity,
+      cleanItemText: P.cleanItemText,
+      splitParts: P.splitParts,
+      parsePart: P.parsePart,
+      parseLine: P.parseLine,
       stats: { terms: suggestList.length, phrases: phrases.size, maxTokens: maxTokens }
     };
   }

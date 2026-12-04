@@ -16,7 +16,8 @@ from sqlalchemy.orm import Session
 from app.api.deps import LocationFilter
 from app.core.config import settings
 from app.models import Chain, Price, Product, Promotion, PromotionItem, Store
-from app.services.basket import compute_basket, merge_items
+from app.services.basket import QueryItem, compute_basket, merge_items, merge_slots
+from app.services.basket_match import query_patterns, word_forms
 
 NOW = datetime.now(UTC)
 A_CODE = "7290058140886"
@@ -39,6 +40,7 @@ class World:
     b1: int
     b_online: int
     far: int
+    empty: int
     milk_promo_a1: int
     bread_club_b1: int
 
@@ -166,6 +168,7 @@ def world(db_session: Session) -> World:
         b1=b1.id,
         b_online=b_online.id,
         far=far.id,
+        empty=empty.id,
         milk_promo_a1=milk_promo_a1.id,
         bread_club_b1=bread_club_b1.id,
     )
@@ -401,3 +404,507 @@ def test_basket_ranks_every_store_before_the_cut(
     top = compute_basket(db_session, ITEMS, _loc(), [], penalty=D("25.00"), limit=2)
     assert [s.store.id for s in top.stores] == [s.store.id for s in full.stores[:2]]
     assert top.stores[0].model_dump() == full.stores[0].model_dump()
+
+
+# --- Free-text items (``q``) -------------------------------------------------------------
+
+BAMBA80 = "7290000066318"
+BAMBA60 = "7290000066325"
+BAMBA200 = "7290000066332"
+BAMBA_NOUGAT60 = "7290000066349"
+PROTEIN = "7290000000031"
+SPICE = "7290000000048"
+CHOCOLATE = "7290000000055"
+
+
+@dataclass
+class QWorld:
+    base: World
+    online_bamba_promo: int
+
+
+@pytest.fixture
+def q_world(db_session: Session, world: World) -> QWorld:
+    """Adds snacks and look-alike names to ``world``.
+
+    * BAMBA80 (global barcode) at A1 and B1: the reference for "במבה".
+    * The online store has no BAMBA80, only other packs: 60 g (5.00, promo 3.00),
+      60 g nougat (4.50) and 200 g (3.00).
+    * Look-alikes: "חלבון..." at the otherwise empty store, "תבלין לפרגיות" and
+      "שוקולד מריר" at A1.
+    """
+    s = db_session
+    gram = {"unit_type": "גרם", "item_type": 1}
+    s.add_all(
+        [
+            Product(barcode=BAMBA80, name_he="במבה 80 גרם", unit_qty=D("80"), **gram),
+            Product(barcode=BAMBA60, name_he="במבה 60 גרם", unit_qty=D("60"), **gram),
+            Product(
+                barcode=BAMBA_NOUGAT60,
+                name_he="במבה נוגט 60 גרם",
+                unit_qty=D("60"),
+                **gram,
+            ),
+            Product(
+                barcode=BAMBA200, name_he="במבה 200 גרם", unit_qty=D("200"), **gram
+            ),
+            Product(barcode=PROTEIN, name_he="חלבון מי גבינה", **gram),
+            Product(barcode=SPICE, name_he="תבלין לפרגיות", **gram),
+            Product(barcode=CHOCOLATE, name_he="שוקולד מריר", **gram),
+        ]
+    )
+    s.flush()
+    b = world
+    s.add_all(
+        [
+            _price(b.a1, BAMBA80, "5.00"),
+            _price(b.b1, BAMBA80, "4.50"),
+            _price(b.b_online, BAMBA60, "5.00"),
+            _price(b.b_online, BAMBA_NOUGAT60, "4.50"),
+            _price(b.b_online, BAMBA200, "3.00"),
+            _price(b.empty, PROTEIN, "30.00"),
+            _price(b.a1, SPICE, "8.00"),
+            _price(b.a1, CHOCOLATE, "6.00"),
+        ]
+    )
+    s.flush()
+    promo = _promo(
+        b.b_online,
+        "P-BAMBA60",
+        [BAMBA60],
+        description="במבה 60 ב-3",
+        min_qty=D("1"),
+        discounted_price=D("3.00"),
+        reward_type=10,
+    )
+    s.add(promo)
+    s.flush()
+    s.execute(text("REFRESH MATERIALIZED VIEW current_prices"))
+    return QWorld(base=world, online_bamba_promo=promo.id)
+
+
+def _q(q: str, qty: str = "1") -> QueryItem:
+    return QueryItem(q=q, qty=D(qty))
+
+
+def _by_store(result) -> dict:
+    return {s.store.id: s for s in result.stores}
+
+
+def test_word_forms_and_patterns() -> None:
+    import re
+
+    # Plene spelling "עגבנייה" (Victory) and the construct "ביצי" ("12 ביצי משק L").
+    assert word_forms("עגבניות") == ("עגבניות", "עגבניה", "עגבנית", "עגבנייה")
+    assert word_forms("עגבנייה")[-1] == "עגבניה"
+    assert word_forms("מלפפון") == ("מלפפון", "מלפפונים")
+    assert word_forms("סטייקים") == ("סטייקים", "סטייק", "סטייקי")
+    assert word_forms("ביצים") == ("ביצים", "ביץ", "ביצי")
+    assert word_forms("חלב") == ("חלב",)  # too short to inflect
+    assert word_forms("עלים") == ("עלים",)  # the stem "על" is a preposition
+    assert word_forms("3%") == ("3%",)
+
+    def buckets(q: str, name: str) -> list[bool]:
+        pat = query_patterns(q)
+        assert pat is not None
+        hits = [
+            all(re.search(t, name) for t in pat.tokens),
+            bool(re.search(pat.exact, name)),
+            bool(re.search(pat.prefix, name)),
+            bool(re.search(pat.phrase, name)),
+        ]
+        return hits
+
+    # match, exact name, starts with, phrase
+    assert buckets("חלב", "חלב 3% 1 ליטר") == [True, False, True, True]
+    assert buckets("חלב", "שוקולד חלב") == [True, False, False, True]
+    assert buckets("חלב", "חלבון מי גבינה")[0] is False
+    assert buckets("פרגיות", "תבלין לפרגיות")[0] is False
+    assert buckets("עגבניות", "עגבניה.") == [True, True, True, True]
+    assert buckets("חלב 3%", "חלב תנובה 3% 1 ליטר") == [True, False, False, False]
+    assert buckets("חלב 3%", "חלב  3% 1 ליטר")[2] is True
+    # Regex and LIKE metacharacters in q are literal.
+    pat = query_patterns("a.b (x)")
+    assert pat is not None
+    assert pat.case_insensitive
+    assert re.search(pat.phrase, "a.b (x)")
+    assert not re.search(pat.phrase, "aXb (x)")
+    assert query_patterns("חלב 3%").likes == ("%חלב%", "%3\\%%")
+    assert query_patterns("   ") is None
+
+
+def test_merge_slots() -> None:
+    slots = merge_slots(
+        [(MILK, D("1")), _q(" במבה  80 "), (MILK, D("1")), _q("במבה 80", "2"), _q(" ")]
+    )
+    assert [(s.barcode, s.query, s.qty) for s in slots] == [
+        (MILK, None, D("2")),
+        (None, "במבה 80", D("3")),
+    ]
+    # A query never merges with a barcode of the same text.
+    assert len(merge_slots([("1234567", D(1)), _q("1234567")])) == 2
+
+
+def test_q_branded_matches_same_barcode_in_two_chains(
+    db_session: Session, q_world: QWorld
+) -> None:
+    w = q_world.base
+    result = compute_basket(db_session, [_q("במבה")], _loc(), [], penalty=D("25"))
+    stores = _by_store(result)
+    for store_id, price in ((w.a1, "5.00"), (w.b1, "4.50")):
+        (line,) = stores[store_id].lines
+        assert (line.barcode, line.match, line.query) == (BAMBA80, "exact", "במבה")
+        assert line.name_he == "במבה 80 גרם"
+        assert line.unit_price == D(price)
+        assert stores[store_id].missing == []
+
+
+def test_q_substitute_closest_size_then_effective_price(
+    db_session: Session, q_world: QWorld
+) -> None:
+    w = q_world.base
+    result = compute_basket(db_session, [_q("במבה")], _loc(), [])
+    (line,) = _by_store(result)[w.b_online].lines
+    # 60 g beats 200 g on size (closer to the 80 g reference) although 200 g is cheaper;
+    # of the two 60 g packs the promo makes "במבה 60 גרם" cheaper than the nougat 4.50.
+    assert (line.barcode, line.match) == (BAMBA60, "similar")
+    assert line.unit_price == D("5.00")
+    assert line.line_total == D("3.00")
+    assert line.promo_applied is not None
+    assert line.promo_applied.id == q_world.online_bamba_promo
+
+
+def test_q_fresh_item_by_internal_codes(db_session: Session, world: World) -> None:
+    result = compute_basket(
+        db_session, [_q("עגבניות", "2")], _loc(), [], penalty=D("25")
+    )
+    stores = _by_store(result)
+    # INT_A and INT_B tie on store count (the stray INT_A row at chain B never counts):
+    # the reference is the lower barcode, INT_B.
+    (b1_line,) = stores[world.b1].lines
+    assert (b1_line.barcode, b1_line.match) == (INT_B, "exact")
+    assert (b1_line.unit_price, b1_line.line_total) == (D("4.00"), D("8.00"))
+    (a1_line,) = stores[world.a1].lines
+    assert (a1_line.barcode, a1_line.match) == (INT_A, "similar")
+    assert a1_line.line_total == D("10.00")
+    assert world.b_online not in stores
+    # Singular finds the plural name.
+    single = compute_basket(db_session, [_q("עגבניה")], _loc(), [])
+    assert {s.store.id for s in single.stores} == {world.a1, world.b1}
+
+
+def test_q_without_match_is_missing(db_session: Session, q_world: QWorld) -> None:
+    w = q_world.base
+    nothing = compute_basket(db_session, [_q("קוויאר")], _loc(), [])
+    assert nothing.stores == []
+    assert nothing.items_count == 1
+    result = compute_basket(
+        db_session, [(BREAD, D("1")), _q("קוויאר")], _loc(), [], penalty=D("25")
+    )
+    stores = _by_store(result)
+    assert stores[w.b1].missing == ["קוויאר"]
+    assert stores[w.b1].score == D("34.00")
+
+
+def test_q_never_matches_part_of_a_longer_word(
+    db_session: Session, q_world: QWorld
+) -> None:
+    w = q_world.base
+    # "חלבון" at the otherwise empty store is not milk; it is listed only because of the
+    # PROTEIN barcode, with "חלב" missing.
+    result = compute_basket(
+        db_session, [_q("חלב"), (PROTEIN, D("1"))], _loc(), [], penalty=D("25")
+    )
+    empty = _by_store(result)[w.empty]
+    assert empty.missing == ["חלב"]
+    assert [line.barcode for line in empty.lines] == [PROTEIN]
+    assert _by_store(result)[w.a1].lines[0].barcode == MILK
+    # "לפרגיות" is not "פרגיות"; "שוקולד" is not "שוקו"; no fuzzy arm ("במבא").
+    for q in ("פרגיות", "שוקו", "במבא"):
+        assert compute_basket(db_session, [_q(q)], _loc(), []).stores == [], q
+
+
+def test_q_mixed_with_barcodes(db_session: Session, q_world: QWorld) -> None:
+    w = q_world.base
+    result = compute_basket(
+        db_session,
+        [(MILK, D("2")), _q("במבה"), (INT_A, D("1")), _q("עגבניות")],
+        _loc(),
+        [],
+        penalty=D("25"),
+    )
+    assert result.items_count == 4
+    a1 = _by_store(result)[w.a1]
+    assert [(x.barcode, x.query, x.match) for x in a1.lines] == [
+        (MILK, None, None),
+        (BAMBA80, "במבה", "exact"),
+        (INT_A, None, None),
+        (INT_A, "עגבניות", "similar"),
+    ]
+    # milk 2 ב-10 + bamba 5 + tomatoes 5 + 5
+    assert a1.total == D("25.00")
+    assert a1.missing == []
+    b1 = _by_store(result)[w.b1]
+    assert b1.missing == [INT_A]
+    assert [x.barcode for x in b1.lines] == [MILK, BAMBA80, INT_B]
+
+
+def test_post_basket_q_http(client, q_world: QWorld) -> None:
+    w = q_world.base
+    body = {
+        "items": [
+            {"barcode": BREAD, "qty": "1"},
+            {"q": "  במבה ", "qty": "2"},
+            {"q": "קוויאר", "qty": "1"},
+        ],
+        "lat": ORIGIN[0],
+        "lon": ORIGIN[1],
+        "radius_km": 10,
+        "channels": ["store"],
+    }
+    response = client.post("/v1/basket", json=body)
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data["items_count"] == 3
+    b1 = next(s for s in data["stores"] if s["store"]["id"] == w.b1)
+    assert b1["missing"] == ["קוויאר"]
+    bread, bamba = b1["lines"]
+    assert "query" not in bread and "match" not in bread
+    assert bamba == {
+        "barcode": BAMBA80,
+        "name_he": "במבה 80 גרם",
+        "qty": "2",
+        "unit_price": "4.50",
+        "line_total": "9.00",
+        "promo_applied": None,
+        "query": "במבה",
+        "match": "exact",
+    }
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        {"barcode": MILK, "q": "חלב", "qty": "1"},
+        {"qty": "1"},
+        {"q": "ח", "qty": "1"},
+        {"q": "   ", "qty": "1"},
+        {"q": "א" * 81, "qty": "1"},
+        {"q": "חלב", "qty": "0"},
+    ],
+)
+def test_post_basket_q_validation(client, item: dict) -> None:
+    response = client.post("/v1/basket", json={"items": [item]})
+    assert response.status_code == 422
+    assert isinstance(response.json()["detail"], str)
+
+
+# --- Free-text matching on names taken from real chain files -------------------------------
+
+
+@dataclass
+class RWorld:
+    base: World
+    codes: dict[str, str]
+
+
+# key: (name_he, unit_qty, unit_type, is_weighted, {store attr: price})
+_REAL_ITEMS: dict[str, tuple[str, str | None, str | None, bool, dict[str, str]]] = {
+    # "בשר טחון": the plant-based pack is the most widely sold match.
+    "beyond": (
+        "בשר טחון ביונד מיט 250",
+        "250",
+        "גרם",
+        False,
+        {"a1": "31.90", "b1": "30.90", "b_online": "34.90"},
+    ),
+    "beef_a": ('בשר טחון נקי 1 ק"ג', "1", "קילוגרם", False, {"a1": "57.90"}),
+    "turkey_b": ("בשר הודו טחון", "500", "גרם", False, {"b1": "15.90"}),
+    "beef_b": ("בשר בקר טחון קפוא", "500", "גרם", False, {"b1": "29.90"}),
+    # "סטייקים": fries and fish share the word.
+    "fries": (
+        "סטייק צ'יפס קפוא 1.5",
+        "1500",
+        "גרם",
+        False,
+        {"a1": "24.90", "b1": "23.90", "b_online": "25.90"},
+    ),
+    "fish": ("סטייק דג טונה", "1", "קילוגרם", True, {"b1": "44.90"}),
+    "entrecote": ("סטייק אנטריקוט טרי", "1", "קילוגרם", True, {"a1": "149.90"}),
+    "chicken_steak": ("סטייק פרגיות עוף", "1", "קילוגרם", True, {"b1": "53.90"}),
+    # "סוכר": golden sorts first by name, white is the plain (and cheaper) one.
+    "golden": (
+        "סוכר גולדן קלאסי",
+        "1",
+        "קילוגרם",
+        False,
+        {"a1": "14.90", "b1": "15.90"},
+    ),
+    "white": ('סוכר לבן 1 ק"ג', "1", "קילוגרם", False, {"a1": "4.90", "b1": "5.50"}),
+    # "במבה": a filled variant sorts first; the family bag is cheapest per gram.
+    "filled": ("במבה במילוי נוגט 60", "60", "גרם", False, {"a1": "4.50", "b1": "4.90"}),
+    "plain80": (
+        "במבה חטיף בוטנים 80",
+        "80",
+        "גרם",
+        False,
+        {"a1": "4.00", "b1": "4.90"},
+    ),
+    "plain200": (
+        "במבה חטיף בוטנים 200",
+        "200",
+        "גרם",
+        False,
+        {"a1": "8.90", "b1": "8.90"},
+    ),
+    "plain300": (
+        "במבה חטיף בוטנים 300",
+        "300",
+        "גרם",
+        False,
+        {"a1": "25.90", "b1": "27.90"},
+    ),
+    # "ביצים L": the reference names the size right after the noun; other chains don't.
+    "eggs_ref": (
+        "ביצים L 12 יח*",
+        "12",
+        "יחידות",
+        False,
+        {"a1": "14.54", "empty": "14.54"},
+    ),
+    "eggs_construct": (
+        "12 ביצי משק טריות L לסר",
+        "12",
+        "יחידות",
+        False,
+        {"b1": "14.54"},
+    ),
+    "eggs_omega": ("30 ביצים L אומגה 3", "30", "יחידות", False, {"b1": "57.10"}),
+    "eggs_18": ("ביצים 18 יח L פיקוח", "18", "יחידות", False, {"b_online": "21.80"}),
+    "eggs_30": ("30 ביצים L", "30", "יחידות", False, {"b_online": "33.00"}),
+    # "עגבניה" (plene spelling) at the online store, next to a pricier variety.
+    "tomato_plene": ("עגבנייה ישראל", "1", "קילוגרם", True, {"b_online": "10.90"}),
+    "tomato_maggi": ("עגבניות- מגי", "1", "קילוגרם", True, {"b_online": "15.00"}),
+    # Zero-hit fallbacks.
+    "doritos": ("דוריטוס חמוץ חריף 185", "185", "גרם", False, {"a1": "8.50"}),
+    "mirinda_cans": ('מירינדה פחיות 6*330 מ"ל', "1.98", "ליטר", False, {"b1": "21.90"}),
+    "mirinda_15": ("מירינדה 1.5 ליטר", "1.5", "ליטר", False, {"a1": "6.20"}),
+    "sprite_15": ("ספרייט 1.5 ליטר", "1.5", "ליטר", False, {"a1": "6.00"}),
+    "sprite_4pack": ("ספרייט 4*1.5 ליטר", "6", "ליטר", False, {"b1": "22.00"}),
+}
+
+
+@pytest.fixture
+def r_world(db_session: Session, world: World) -> RWorld:
+    s = db_session
+    codes = {key: f"72900020{n:05d}" for n, key in enumerate(_REAL_ITEMS)}
+    for key, (name, qty, unit, weighted, _) in _REAL_ITEMS.items():
+        s.add(
+            Product(
+                barcode=codes[key],
+                item_type=1,
+                name_he=name,
+                unit_qty=None if qty is None else D(qty),
+                unit_type=unit,
+                is_weighted=weighted,
+            )
+        )
+    s.flush()
+    for key, (*_, prices) in _REAL_ITEMS.items():
+        for attr, price in prices.items():
+            s.add(_price(getattr(world, attr), codes[key], price))
+    s.flush()
+    s.execute(text("REFRESH MATERIALIZED VIEW current_prices"))
+    return RWorld(base=world, codes=codes)
+
+
+def _picked(db_session: Session, q: str, qty: str = "1") -> dict[int, tuple[str, str]]:
+    """store id -> (picked key's barcode, match) for one ``q``."""
+    result = compute_basket(db_session, [_q(q, qty)], _loc(), [], penalty=D("25"))
+    return {
+        s.store.id: (s.lines[0].barcode, s.lines[0].match)
+        for s in result.stores
+        if s.lines
+    }
+
+
+def test_q_never_picks_a_stand_in_and_minced_meat_means_beef(
+    db_session: Session, r_world: RWorld
+) -> None:
+    w, c = r_world.base, r_world.codes
+    picked = _picked(db_session, "בשר טחון")
+    assert c["beyond"] not in {code for code, _ in picked.values()}
+    assert picked[w.a1] == (c["beef_a"], "exact")
+    # Beef beats the cheaper turkey; no plain-beef product online -> missing there.
+    assert picked[w.b1] == (c["beef_b"], "similar")
+    assert w.b_online not in picked
+    # Asked for by name, the stand-in is fine.
+    assert _picked(db_session, "בשר טחון ביונד")[w.a1] == (c["beyond"], "exact")
+
+
+def test_q_steak_is_not_fries_or_fish(db_session: Session, r_world: RWorld) -> None:
+    w, c = r_world.base, r_world.codes
+    picked = _picked(db_session, "סטייקים", "2")
+    assert picked[w.a1] == (c["entrecote"], "exact")
+    # Only a chicken steak is left at B1: demoted, still better than nothing.
+    assert picked[w.b1] == (c["chicken_steak"], "similar")
+    assert w.b_online not in picked
+    assert _picked(db_session, "סטייק צ'יפס")[w.b1] == (c["fries"], "exact")
+
+
+def test_q_reference_is_the_plain_item_in_a_regular_pack(
+    db_session: Session, r_world: RWorld
+) -> None:
+    w, c = r_world.base, r_world.codes
+    assert _picked(db_session, "סוכר")[w.a1] == (c["white"], "exact")
+    # 200 g is cheapest per gram; 80 g is within the band and the cheapest pack; the
+    # filled bamba is a variant and the 300 g bag is out of the band.
+    assert _picked(db_session, "במבה")[w.b1] == (c["plain80"], "exact")
+    assert _picked(db_session, "במבה במילוי")[w.a1] == (c["filled"], "exact")
+
+
+def test_q_eggs_and_tomatoes_across_chain_spellings(
+    db_session: Session, r_world: RWorld
+) -> None:
+    w, c = r_world.base, r_world.codes
+    picked = _picked(db_session, "ביצים L")
+    assert picked[w.a1] == (c["eggs_ref"], "exact")
+    # "12 ביצי ... L": a leading count and the construct form; omega is a variant.
+    assert picked[w.b1] == (c["eggs_construct"], "similar")
+    # "ביצים 18 יח L" starts with the noun but not with the phrase: it still wins on
+    # size over "30 ביצים L".
+    assert picked[w.b_online] == (c["eggs_18"], "similar")
+    online = _by_store(compute_basket(db_session, [_q("עגבניות")], _loc(), []))[
+        w.b_online
+    ]
+    assert online.lines[0].barcode == c["tomato_plene"]
+
+
+def test_q_zero_hit_falls_back_to_fewer_words(
+    db_session: Session, r_world: RWorld
+) -> None:
+    w, c = r_world.base, r_world.codes
+    result = compute_basket(
+        db_session, [_q("דוריטוס סגול")], _loc(), [], penalty=D("25")
+    )
+    (line,) = _by_store(result)[w.a1].lines
+    assert (line.barcode, line.match, line.query) == (
+        c["doritos"],
+        "similar",
+        "דוריטוס סגול",
+    )
+    # A pack word also matches "6*330": the cans are the six-pack, the single bottle at
+    # A1 is not (no fallback, since B1 matches).
+    picked = _picked(db_session, "שישית מירינדה")
+    assert picked == {w.b1: (c["mirinda_cans"], "exact")}
+    # No six-pack anywhere: six single bottles, never another multi-pack times six.
+    result = compute_basket(db_session, [_q("שישית ספרייט")], _loc(), [])
+    stores = _by_store(result)
+    assert w.b1 not in stores
+    (line,) = stores[w.a1].lines
+    assert (line.barcode, line.match, line.qty, line.line_total) == (
+        c["sprite_15"],
+        "similar",
+        D("6"),
+        D("36.00"),
+    )

@@ -6,7 +6,7 @@
 //  - a page served from the network gets its app code from the network (cache only if that fails);
 //  - the cache is only ever written as one version: the page and all app files together, never '/' alone.
 // Icons and jsqr: cache-first. Never touches /api, /img, or the WebSocket.
-const CACHE = 'shop-v3.4';
+const CACHE = 'shop-v3.5';
 const NET_TIMEOUT = 2500;
 const APP = ['/css/app.css', '/js/app.js', '/js/categories.js', '/js/category-data.js'];
 const STATIC = ['/logo.svg', '/js/jsqr.js', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];

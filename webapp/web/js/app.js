@@ -2069,38 +2069,23 @@ const abInput = byId('abInput'), abChip = byId('abChip'), abForm = byId('abForm'
 const abPanel = byId('abPanel'), abReceipt = byId('abReceipt');
 let abManual = null, abSticky = false;
 /* ---- free text → {name, qty}: shared by the add bar and the paste sheet (05 §9) ----
-   A count or weight is the quantity ("2 עגבניות", "חלב x3", "בשר טחון 2 ק"ג", "טונה, 4 קופסאות").
-   A size is part of the name ("קולה 1.5", "1.5 ליטר חלב", "שמנת 38"): only a whole number up to 20 at the end counts. */
-const NUM = String.raw`\d+(?:[.,]\d+)?`;
-const UNIT_COUNT = String.raw`(?:ק["״׳']?ג|קילו(?:גרם)?|גרם|גר['׳]?|ג['׳]|יח(?:['׳]|ידות|ידה)?|קופס(?:אות|ה|א|ת)|חבילות|חבילה|חב['׳]|שקיות|שקית|מארזים|מארז|פחיות|פחית|בקבוקים|בקבוק|צנצנות|צנצנת|זוגות|זוג|kgs?|gr?|pcs?|packs?)`;
-const UNIT_SIZE = String.raw`(?:ליטר|ליט['׳]|ל['׳]|מ["״]?ל|סמ["״]ק|ml|lt?r?|cc)`;
-const UNIT_END = String.raw`(?=$|[\s.,;)])`;
-const RE_X_TAIL = new RegExp(String.raw`^(.+?)(?:\s+[xX]|\s*[×*])\s*(${NUM})$`);
-const RE_X_HEAD = new RegExp(String.raw`^(${NUM})\s*(?:[xX×*])\s*(.+)$`);
-const RE_SIZE_HEAD = new RegExp(String.raw`^${NUM}\s*${UNIT_SIZE}${UNIT_END}`, 'i');
-const RE_UNIT_HEAD = new RegExp(String.raw`^(${NUM})\s*(${UNIT_COUNT})\.?\s+(.+)$`, 'i');
-const RE_NUM_HEAD = new RegExp(String.raw`^(${NUM})\s+(.+)$`);
-const RE_UNIT_TAIL = new RegExp(String.raw`^(.+?)\s+(${NUM})\s*(${UNIT_COUNT})\.?$`, 'i');
-const RE_INT_TAIL = /^(.+?)\s+(\d{1,2})$/;
-const RE_QTY_ONLY = new RegExp(String.raw`^\s*(?:[xX×*]\s*)?(${NUM})\s*(${UNIT_COUNT})?\.?\s*$`, 'i');
-const numQ = (n) => n.replace(',', '.');
-function parseQuantity(s) {
-  s = String(s).trim().replace(/\s+/g, ' ');
-  const out = (name, qty) => {
-    name = name.trim();
-    if (!name || qty.length > QTY_LIMIT) return { name: s, qty: '' };
-    return { name, qty };
+   The parser lives in categories.js (node-tested by tests/paste.test.js): quantity rules, splitting on
+   commas / "ו", and cleanItemText, which drops message filler ("ואולי תביא כם כרעיים לפי מבצע" → "כרעיים").
+   Without categories.js the text is taken as is. Function declarations, so they work from anywhere (hoisted). */
+function parseApi() {
+  if (CAT && CAT.parseLine) return CAT;
+  const flat = s => String(s).trim().replace(/\s+/g, ' ');
+  const segs = line => String(line).split(/;|,(?!\d)/).filter(s => s.trim());
+  return {
+    parseQuantity: s => ({ name: flat(s), qty: '' }),
+    splitParts: line => segs(line).map(raw => ({ raw, qty: null, attached: false })),
+    parsePart: p => ({ name: flat(p.raw), qty: '' }),
+    parseLine: line => ({ items: segs(line).map(s => ({ name: flat(s), qty: '' })), skipped: 0 }),
   };
-  let m;
-  if ((m = s.match(RE_X_TAIL))) return out(m[1], numQ(m[2]));
-  if ((m = s.match(RE_X_HEAD))) return out(m[2], numQ(m[1]));
-  if (RE_SIZE_HEAD.test(s)) return { name: s, qty: '' };
-  if ((m = s.match(RE_UNIT_HEAD))) return out(m[3], numQ(m[1]) + ' ' + m[2]);
-  if ((m = s.match(RE_NUM_HEAD))) return out(m[2], numQ(m[1]));
-  if ((m = s.match(RE_UNIT_TAIL))) return out(m[1], numQ(m[2]) + ' ' + m[3]);
-  if ((m = s.match(RE_INT_TAIL)) && +m[2] >= 1 && +m[2] <= 20) return out(m[1], m[2]);
-  return { name: s, qty: '' };
 }
+function parseQuantity(s) { return parseApi().parseQuantity(s); }
+function splitParts(line) { return parseApi().splitParts(line); }
+function parsePart(part) { return parseApi().parsePart(part); }
 /* WhatsApp copy/export prefixes: "[12:01, 3.12.2026] ליאת: …", "3.12.2026, 12:01 - ליאת: …", "12:01 - ליאת: …" */
 const CHAT_PREFIX = [
   /^\s*[‎‏]?\[[^\]\n]{1,40}\]\s*[^:\n]{1,40}:\s*/,
@@ -2110,28 +2095,6 @@ const CHAT_PREFIX = [
 const CHAT_SYSTEM = /^(?:<[^>]{0,60}>|(?:image|video|audio|sticker|GIF|document) omitted|ההודעה נמחקה|הודעה זו נמחקה|This message was deleted)$/i;
 function isChatLine(t) { return CHAT_PREFIX.some(r => r.test(t)); }
 function stripChat(line) { for (const r of CHAT_PREFIX) { if (r.test(line)) return line.replace(r, ''); } return line; }
-/* one line → its items: split on ";" and on commas that aren't decimals; a part that is only a count
-   ("4 קופסאות", "x2") belongs to the item before it */
-function splitParts(line) {
-  const parts = [];
-  String(line).split(/;|,(?!\d)/).forEach(seg => {
-    if (!seg.trim()) return;
-    const q = seg.match(RE_QTY_ONLY);
-    if (q && parts.length && !parts[parts.length - 1].attached) {
-      const last = parts[parts.length - 1];
-      last.raw += ',' + seg;
-      last.qty = numQ(q[1]) + (q[2] ? ' ' + q[2] : '');
-      last.attached = true;
-    } else parts.push({ raw: seg, qty: null, attached: false });
-  });
-  return parts;
-}
-function parsePart(part) {
-  const text = part.attached ? part.raw.slice(0, part.raw.lastIndexOf(',')) : part.raw;
-  const r = parseQuantity(text);
-  if (part.attached && part.qty.length <= QTY_LIMIT) return { name: r.name, qty: part.qty };
-  return r;
-}
 function validAisle(k) { if (!k || !CAT || typeof k !== 'string') return false; const t = CAT.byId(k); return !!(t && t.id === k); }
 /* chip resolution (05 §6.2): manual → remembered fix → active suggestion → classifier */
 function abKey(name) {
@@ -2222,7 +2185,8 @@ function abSubmit() {
   if (isChatLine(raw)) { openPaste(raw); return; }                                        // a copied WhatsApp message
   const parts = splitParts(raw);
   if (parts.length >= 2) { openPaste(parts.map(p => p.raw.trim()).join('\n')); return; }   // quick multi-add (05 §9.1)
-  const { name, qty } = parts.length ? parsePart(parts[0]) : parseQuantity(raw);
+  const p = parts.length ? parsePart(parts[0]) : parseQuantity(raw);
+  const { name, qty } = p.name ? p : parseQuantity(raw);                                  // nothing but filler ("תודה"): add what was typed
   if (name.trim().length > NAME_MAX) { abError(`השם ארוך מדי: עד ${NAME_MAX} תווים`); return; }
   commitAdd(name, qty);
 }
@@ -2565,7 +2529,6 @@ function flashRow(id, reveal) {
 /* ================= paste sheet (§6.5.5) ================= */
 const pasteText = byId('pasteText');
 let pasteParsed = [], pasteTimer = 0;
-const EMOJI_RE = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}]/gu;
 function parsePaste(text) {
   const out = [], seen = new Set();
   const existing = new Set();
@@ -2576,23 +2539,9 @@ function parsePaste(text) {
     if (!rawLine.trim()) return;
     const line = stripChat(rawLine).trim();                                   // WhatsApp prefix first, so its comma never splits
     if (!line || CHAT_SYSTEM.test(line)) { skipped++; return; }
-    splitParts(line).forEach(part => {
-      let src = part.raw.replace(/^\s*(?:[-–—•*·▪●○◦✓✔☐☑]+|\[[ xX✓✔]?\]|\d{1,3}\)|\d{1,3}\.(?=\s))\s*/u, '');
-      const noEmoji = src.replace(EMOJI_RE, '').replace(/\s+/g, ' ').trim();
-      let name, qty;
-      if (!noEmoji) {                                                         // emoji only: keep it ("🍌🍌🍌" → 🍌 ×3)
-        const e = src.replace(/\s+/g, '');
-        if (!e) { skipped++; return; }
-        const cps = Array.from(e.replace(/\u{FE0F}/gu, ''));
-        if (cps.length > 1 && cps.every(c => c === cps[0])) { name = cps[0]; qty = String(cps.length); }
-        else { name = e; qty = ''; }
-      } else {
-        if (noEmoji.length < 2 || /[:：]\s*$/.test(noEmoji)) { skipped++; return; }    // headers like "לסופר:"
-        const r = parsePart({ raw: src, qty: part.qty, attached: part.attached });
-        name = r.name.replace(EMOJI_RE, '').replace(/\s+/g, ' ').trim();
-        qty = r.qty;
-        if (!name) { skipped++; return; }
-      }
+    const parsed = parseApi().parseLine(line);                                   // bullets, emoji, filler, chit-chat, qty (categories.js)
+    skipped += parsed.skipped;
+    parsed.items.forEach(({ name, qty }) => {
       if (name.length > NAME_MAX) { name = name.slice(0, NAME_MAX).trim(); clipped++; }
       const n = normName(name) || name;                                        // emoji names normalize to ''
       if (seen.has(n)) return;
@@ -3221,9 +3170,10 @@ byId('ibDone').addEventListener('click', () => openInstall(byId('ibDone')));
 byId('ibClose').addEventListener('click', () => { store.set('shop_install_done', '1'); hideNudge(); });
 
 /* ================= prices: "כמה עולה הסל?" (eifo-zol behind /api/prices) =================
-   Hidden entirely unless /api/me (or /api/auth) says prices:true. Items are linked to a supermarket product
-   (item.barcode); the basket check prices the linked ones per store. The cheapest unit price per item is kept
-   per device and list for 12 h (shop_prices_<listId>) and shown under the item name. */
+   Hidden entirely unless /api/me (or /api/auth) says prices:true. The basket check prices every item per store:
+   an item linked to a supermarket product (item.barcode) by that product, any other one by its text (the price
+   API picks the matching product per store). The cheapest unit price per item is kept per device and list for
+   12 h (shop_prices_<listId>) and shown under the item name. */
 const NF2 = (() => { try { return new Intl.NumberFormat('he-IL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); } catch (e) { return { format: n => n.toFixed(2) }; } })();
 const NF1 = (() => { try { return new Intl.NumberFormat('he-IL', { maximumFractionDigits: 1 }); } catch (e) { return { format: n => String(Math.round(n * 10) / 10) }; } })();
 /* ₪ is prefixed by hand: he-IL currency output puts it after the number and adds bidi marks */
@@ -3244,10 +3194,12 @@ function syncPricePer() {
   priceHead = fresh && c.head && typeof c.head === 'object' ? c.head : null;
 }
 function priceFor(item) {
-  if (!pricesOn() || !item.barcode) return null;
+  if (!pricesOn()) return null;
   if (pricePerList !== currentListId) syncPricePer();
   const e = pricePer && pricePer[item.id];
-  return e && typeof e === 'object' && e.bc === item.barcode && e.p ? e : null;
+  if (!e || typeof e !== 'object' || !e.p) return null;
+  // a link, an unlink or a rename since the check makes the price someone else's
+  return (item.barcode ? e.bc === item.barcode : !e.bc && e.q === item.name) ? e : null;
 }
 function rowPriceHtml(item) {
   const e = priceFor(item);
@@ -3255,13 +3207,13 @@ function rowPriceHtml(item) {
 }
 function savePriceResult(r) {
   const per = {}, ids = itemIndex();
-  Object.keys(r.perItem || {}).forEach(id => { const it = ids.get(id), e = r.perItem[id]; if (it && it.barcode && e && e.min_price) per[id] = { p: e.min_price, c: e.chain_name || '', bc: it.barcode }; });
+  Object.keys(r.perItem || {}).forEach(id => { const it = ids.get(id), e = r.perItem[id]; if (it && e && e.min_price) per[id] = it.barcode ? { p: e.min_price, c: e.chain_name || '', bc: it.barcode } : { p: e.min_price, c: e.chain_name || '', q: it.name }; });
   const s0 = r.stores && r.stores[0];
   const head = s0 ? { chain: s0.store.chain_name || '', name: s0.store.name || '', total: s0.total, missing: (s0.missing || []).length } : null;
   store.setJson(priceKey(), { at: Date.now(), per, head });
   syncPricePer();
 }
-function linkSignature() { return state.map(c => c.items.map(it => it.id + ':' + (it.barcode || '') + ':' + it.qty).join(',')).join('|'); }
+function linkSignature() { return state.map(c => c.items.map(it => it.id + ':' + (it.barcode || '') + ':' + it.qty + ':' + it.name).join(',')).join('|'); }
 
 /* fetch wrapper: never throws; {_status:0, error:'offline'|'timeout'} without a network */
 async function priceApi(path, opts) {
@@ -3414,8 +3366,19 @@ function itemNamesFor(barcodes) {
   state.forEach(c => c.items.forEach(it => { if (it.barcode && want.has(it.barcode) && !out.includes(it.name)) out.push(it.name); }));
   return out;
 }
+/* the names of the list items a store is missing: the server lists their ids (missing_items); an older server
+   only gives the barcodes */
+function missingNames(s) {
+  if (!Array.isArray(s.missing_items)) return itemNamesFor(s.missing);
+  const ids = itemIndex(), out = [];
+  s.missing_items.forEach(id => { const it = ids.get(id); if (it && !out.includes(it.name)) out.push(it.name); });
+  return out;
+}
 /* list items (not barcodes) a store is missing: two items linked to one product are two missing items */
-function missingCount(s) { const n = itemNamesFor(s.missing).length; return n || (s.missing || []).length; }
+function missingCount(s) {
+  if (Array.isArray(s.missing_items) && s.missing_items.length) return s.missing_items.length;
+  const n = itemNamesFor(s.missing).length; return n || (s.missing || []).length;
+}
 function storeTitle(st) { return [st.chain_name, st.name].filter(Boolean).join(' '); }
 /* totals compare only between complete baskets: complete first by total, then partial ones by score (the server
    orders the same way before its top-10 cut; this keeps an older server's answer honest too) */
@@ -3456,26 +3419,31 @@ function renderPrices() {
   }
   const b = priceState.basket;
   if (!b) { body.innerHTML = ''; return; }
-  const total = b.linked.length + b.unlinked.length;
+  // linked: chosen products · matched: found by their text (an older server has no matched) · unlinked: found nowhere
+  const priced = b.linked.length + (Array.isArray(b.matched) ? b.matched.length : 0);
+  const total = priced + b.unlinked.length;
   if (!total) { body.innerHTML = prState('i-cart', 'הרשימה ריקה', 'מוסיפים מוצרים, ואז אפשר לבדוק כמה הם עולים.', '', ''); return; }
   let h = '';
-  if (!b.linked.length) {
-    h += prState('i-tag', 'עוד אין מוצרים מותאמים', 'כדי להשוות מחירים, בוחרים לכל מוצר את המוצר המדויק בסופר. אחרי פעם אחת הרשימה זוכרת.', '', '');
+  if (!priced) {
+    // the price API only returns branches that sell something: no match and no branch in range look the same
+    h += prState('i-tag', 'לא מצאנו את המוצרים בסניפים באזור', 'אפשר לבחור לכל מוצר את המוצר המדויק בסופר, או להגדיל את המרחק.', 'שינוי מיקום', 'loc');
   } else if (!b.stores.length) {
     h += prState('i-pin', 'לא מצאנו סניפים עם המוצרים האלה', 'אפשר להגדיל את המרחק או לבחור אזור אחר.', 'שינוי מיקום', 'loc');
   } else {
-    const ranked = rankStores(b.stores);
+    const ranked = rankStores(b.stores), itemsById = itemIndex();
+    // found: a linked product some branch sells (it has a price), or a text item some branch matched
+    const foundN = b.linked.filter(id => b.perItem && b.perItem[id]).length + (Array.isArray(b.matched) ? b.matched.length : 0);
     const s0 = ranked[0], miss0 = missingCount(s0), base = isFullBasket(s0) ? parseFloat(s0.total) : NaN;
     const missText = (n) => (n === 1 ? 'חסר מוצר אחד' : `חסרים ${n}`);
     h += `<div class="pr-head" role="group" aria-label="התוצאה הזולה"><p class="pr-best">הכי זול: <bdi>${esc(storeTitle(s0.store))}</bdi> <span class="pr-sum">· ${ilsHtml(s0.total)}</span></p>`;
-    h += `<p class="pr-sub">${miss0 ? `<span class="pr-warn">סל חלקי · ${missText(miss0)}</span> · ` : ''}${b.linked.length} מתוך ${total} מוצרים מותאמים למוצר בסופר</p></div>`;
+    h += `<p class="pr-sub">${miss0 ? `<span class="pr-warn">סל חלקי · ${missText(miss0)}</span> · ` : ''}${foundN} מתוך ${total} מוצרים נמצאו בסופר</p></div>`;
     const hiddenN = priceState.showAll ? 0 : Math.max(0, ranked.length - STORES_SHOWN);
     h += `<h3 class="sgroup-title" id="prStoresTitle">${ranked.length > 1 ? 'השוואה בין הסניפים' : 'הסניף שנמצא'}</h3>`;
     h += '<ul class="pr-stores" role="list" aria-labelledby="prStoresTitle">';
     ranked.forEach((s, i) => {
       const id = 'ps-' + i, sid = String(s.store.id != null ? s.store.id : i);
       const open = priceState.open.has(sid);
-      const missing = itemNamesFor(s.missing);
+      const missing = missingNames(s);
       const mcount = missingCount(s);
       const meta = [];
       if (s.store.distance_km != null) meta.push(`${NF1.format(s.store.distance_km)} ק״מ`);
@@ -3490,7 +3458,17 @@ function renderPrices() {
       }
       const lines = (s.lines || []).map(ln => {
         const promo = ln.promo_applied && typeof ln.promo_applied === 'object';
-        return `<li class="pr-line"><span class="pr-line-name"><bdi>${esc(ln.name_he || '')}</bdi>${promo ? `<span class="pr-promo">מבצע${ln.promo_applied.description ? ' · ' + esc(ln.promo_applied.description) : ''}</span>` : ''}</span><span class="pr-line-calc"><bdi dir="ltr">${esc(String(ln.qty))} × ${esc(ils(ln.unit_price))}</bdi></span><span class="pr-line-total">${ilsHtml(ln.line_total)}</span></li>`;
+        const promoHtml = promo ? `<span class="pr-promo">מבצע${ln.promo_applied.description ? ' · ' + esc(ln.promo_applied.description) : ''}</span>` : '';
+        // found by the item's text: the list's words first, the store's product under them ("בערך" when the store
+        // has no exact match); a tap picks the exact product, which then wins over the text
+        let name = `<bdi>${esc(ln.name_he || '')}</bdi>${promoHtml}`;
+        if (ln.match === 'exact' || ln.match === 'similar') {
+          const its = (Array.isArray(ln.item_ids) ? ln.item_ids : []).map(x => itemsById.get(x)).filter(Boolean);
+          const label = [...new Set(its.map(x => x.name))].join(', ') || ln.query || '';
+          const head = its.length ? `<button class="pr-line-link" type="button" data-link="${esc(its[0].id)}" aria-label="${esc(label)}, בחירת המוצר המדויק"><bdi>${esc(label)}</bdi></button>` : `<bdi>${esc(label)}</bdi>`;
+          name = `${head}<span class="pr-line-prod"><bdi>${esc(ln.name_he || '')}</bdi>${ln.match === 'similar' ? '<span class="pr-approx">בערך</span>' : ''}${promoHtml}</span>`;
+        }
+        return `<li class="pr-line"><span class="pr-line-name">${name}</span><span class="pr-line-calc"><bdi dir="ltr">${esc(String(ln.qty))} × ${esc(ils(ln.unit_price))}</bdi></span><span class="pr-line-total">${ilsHtml(ln.line_total)}</span></li>`;
       }).join('');
       h += `<li class="pr-store${mcount ? ' is-partial' : ''}" data-sid="${esc(sid)}"${open ? ' data-open' : ''}${hiddenN && i >= STORES_SHOWN ? ' hidden' : ''}><button class="pr-store-btn" type="button" aria-expanded="${open}" aria-controls="${id}"><span class="pr-rank" aria-hidden="true">${i + 1}</span><span class="pr-store-main"><bdi class="pr-store-name">${esc(storeTitle(s.store))}</bdi><span class="pr-store-meta">${metaHtml}</span></span><span class="pr-store-end"><span class="pr-store-total">${ilsHtml(s.total)}</span>${delta}</span>${icon('i-chevron-down', 'chev')}</button><div class="pr-lines" id="${id}"${open ? '' : ' inert'}><div class="pr-lines-clip"><ul role="list">${lines || `<li class="pr-missing">אין בסניף הזה אף מוצר מהסל</li>`}</ul></div></div></li>`;
     });

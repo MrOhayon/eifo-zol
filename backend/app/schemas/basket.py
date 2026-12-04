@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from pydantic import Field
+from typing import Literal
+
+from pydantic import Field, field_validator, model_validator
 
 from app.schemas.catalog import Store
 from app.schemas.common import APIModel, Money, PositiveQuantity, Quantity, RequestModel
@@ -8,11 +10,41 @@ from app.schemas.location import LocationBody
 from app.schemas.products import Promo
 
 MAX_BASKET_ITEMS = 200
+QUERY_MIN_LEN = 2
+QUERY_MAX_LEN = 80
+
+MatchKind = Literal["exact", "similar"]
+
+
+def _is_none(value: object) -> bool:
+    return value is None
 
 
 class BasketItemIn(RequestModel):
-    barcode: str = Field(min_length=1, max_length=64)
+    """One basket item: exactly one of ``barcode`` or free text ``q``."""
+
+    barcode: str | None = Field(default=None, min_length=1, max_length=64)
+    q: str | None = None
     qty: PositiveQuantity
+
+    @field_validator("q")
+    @classmethod
+    def _normalize_q(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        q = " ".join(value.split())
+        if not QUERY_MIN_LEN <= len(q) <= QUERY_MAX_LEN:
+            raise ValueError(
+                f"q must be {QUERY_MIN_LEN}-{QUERY_MAX_LEN} characters after "
+                "whitespace normalization"
+            )
+        return q
+
+    @model_validator(mode="after")
+    def _one_key(self) -> BasketItemIn:
+        if (self.barcode is None) == (self.q is None):
+            raise ValueError("each item needs exactly one of barcode or q")
+        return self
 
 
 class BasketRequest(LocationBody):
@@ -24,12 +56,17 @@ class ListBasketRequest(LocationBody):
 
 
 class BasketLine(APIModel):
+    """One priced item. ``query``/``match`` are set (and serialized) only for ``q`` items."""
+
     barcode: str
     name_he: str | None = None
     qty: Quantity
     unit_price: Money
     line_total: Money
     promo_applied: Promo | None = None
+    # Left out of the JSON for barcode items, so their lines stay exactly as before.
+    query: str | None = Field(default=None, exclude_if=_is_none)
+    match: MatchKind | None = Field(default=None, exclude_if=_is_none)
 
 
 class BasketStore(APIModel):

@@ -614,6 +614,13 @@ const RUN = String(Date.now() % 100000).padStart(5,'0'); const P = n => '05' + R
       store_code: String(i), name: 'סניף ' + i, city: 'ירושלים', address: 'רחוב ' + i, channel: 'store', lat: 31.78, lon: 35.22, distance_km: +(i * 0.7).toFixed(2) }));
     const BASEP = { [B1]: 6.2, [B2]: 4.5, [B3]: 2, [INT]: 9.9 };
     const priceAt = (bc, i) => (bc === B2 && i === 11 ? 1.1 : bc === B2 && i === 0 ? null : BASEP[bc] == null ? null : BASEP[bc] * (1 + i * 0.05));
+    // free-text items the fake API knows: per store index → the product it would sell, or null (missing there)
+    const QMATCH = {
+      'לחם': (i) => (i < 6 ? { barcode: 'int:7290058140886:777', name: 'לחם אחיד פרוס', price: 7 + i * 0.1, match: 'exact' }
+        : { barcode: 'int:7290027600007:888', name: 'לחם כפרי', price: 8 + i * 0.1, match: 'similar' }),
+      'חלב': (i) => (i === 3 ? { barcode: B2, name: 'חלב 1% 1 ליטר', price: 5.5, match: 'similar' } : null),
+      'חלב טרי': (i) => ({ barcode: B1, name: 'חלב 3% 1 ליטר', price: 0.5 + i * 0.01, match: i === 0 ? 'exact' : 'similar' }),   // B1 is also a linked product
+    };
     const fake = { mode: 'ok', health: 'ok', reqs: [] };
     const fakeSrv = httpMod.createServer((rq, rs) => {
       let d = ''; rq.on('data', c => { d += c; });
@@ -633,6 +640,9 @@ const RUN = String(Date.now() % 100000).padStart(5,'0'); const P = n => '05' + R
         if (fake.mode === '500') { rs.writeHead(500); rs.end('boom'); return; }
         if (fake.mode === 'badjson') { rs.writeHead(200, { 'Content-Type': 'application/json' }); rs.end('{"stores": ['); return; }
         if (fake.mode === 'shape') return send({ nope: 1 });
+        if (fake.mode === 'noq' && u.pathname === '/v1/basket' && jb && Array.isArray(jb.items) && jb.items.some(x => x.q != null)) {
+          rs.writeHead(422, { 'Content-Type': 'application/json' }); rs.end('{"detail":[{"msg":"Field required","loc":["body","items",0,"barcode"]}]}'); return;   // an API older than {q}
+        }
         if (fake.mode === 'mixed' && u.pathname === '/v1/basket') {
           // upstream order (score), shuffled on purpose: partial baskets with low totals, ties on total, an empty branch
           const S = (id, total, missing, score, dist, avail) => ({ store: Object.assign({}, STORES[0], { id, name: 'סניף ' + id, distance_km: dist }),
@@ -650,6 +660,13 @@ const RUN = String(Date.now() % 100000).padStart(5,'0'); const P = n => '05' + R
           const stores = STORES.map((st, i) => {
             const lines = [], missing = []; let total = 0;
             for (const it of jb.items) {
+              if (it.q != null) {                                            // free text: the store's own product, or missing
+                const m = QMATCH[it.q] && QMATCH[it.q](i);
+                if (!m) { missing.push(it.q); continue; }
+                const lt = m.price * parseFloat(it.qty); total += lt;
+                lines.push({ barcode: m.barcode, name_he: m.name, qty: it.qty, unit_price: m.price.toFixed(2), line_total: lt.toFixed(2), promo_applied: null, query: it.q, match: m.match });
+                continue;
+              }
               const up = priceAt(it.barcode, i);
               if (up == null) { missing.push(it.barcode); continue; }
               const lt = up * parseFloat(it.qty); total += lt;
@@ -769,7 +786,20 @@ const RUN = String(Date.now() % 100000).padStart(5,'0'); const P = n => '05' + R
       const idOf = (st, n) => itemOf(st, n).id;
       fake.reqs = [];
       rr = await kc('/api/prices/basket', { method: 'POST', token: U.token, body: { listId: U.listId } });
-      ok(rr.s === 200 && rr.j.stores.length === 0 && rr.j.linked.length === 0 && rr.j.unlinked.length === 6 && rr.j.unlinked[0].name === 'חלב' && !fake.reqs.length, 'nothing linked: everything unlinked, no upstream call');
+      {
+        // nothing linked: every item goes upstream as free text {q, qty}
+        const tb = (fake.reqs.find(x => x.path === '/v1/basket') || {}).body, tj = rr.j;
+        const sent = tb ? tb.items.map(x => (x.barcode ? 'b:' + x.barcode : x.q + '=' + x.qty)).sort().join(',') : '';
+        ok(rr.s === 200 && sent === ['חלב=2', 'עגבניות=1.5', 'במבה=1', 'xyz=0.1', 'מים=99', 'לחם=1'].sort().join(), 'nothing linked: every item priced by its text {q, qty} [' + sent + ']');
+        ok(tj.linked.length === 0 && tj.matched.slice().sort().join() === [idOf(m.state, 'חלב'), idOf(m.state, 'לחם')].sort().join() && tj.unlinked.map(x => x.name).sort().join() === ['עגבניות', 'במבה', 'xyz', 'מים'].sort().join() && tj.items_count === 6 && !('branches' in tj),
+          'text items: matched = found in some store (all upstream stores), unlinked = found nowhere [' + (tj.unlinked || []).map(x => x.name).join() + ']');
+        ok(tj.perItem[idOf(m.state, 'לחם')].min_price === '7.00' && tj.perItem[idOf(m.state, 'חלב')].min_price === '5.50' && tj.perItem[idOf(m.state, 'חלב')].chain_name === 'רמי לוי' && !(idOf(m.state, 'מים') in tj.perItem), 'perItem for text items, keyed by item id');
+        const s6 = tj.stores.find(s => s.store.id === 106), s3 = tj.stores.find(s => s.store.id === 103), s0 = tj.stores.find(s => s.store.id === 100);
+        const breadLine = (s) => s && s.lines.find(l => l.query === 'לחם');
+        ok(breadLine(s0) && breadLine(s0).match === 'exact' && breadLine(s6).match === 'similar' && breadLine(s6).name_he === 'לחם כפרי' && breadLine(s6).item_ids.join() === idOf(m.state, 'לחם'),
+          'each store says which product it matched for an item (exact / similar) and which list item the line answers');
+        ok(s3 && s3.missing_items.length === 4 && !s3.missing_items.includes(idOf(m.state, 'חלב')) && s0.missing_items.includes(idOf(m.state, 'חלב')) && s0.missing.includes('עגבניות'), 'missing_items: the list items a store lacks (upstream missing holds the queries)');
+      }
       let un = next(wu, 'undoable');
       m = await ksend(wu, { type: 'linkProduct', listId: U.listId, itemId: idOf(m.state, 'חלב'), barcode: B1, productName: 'חלב 3% 1 ליטר', remember: true });
       let u2 = await un;
@@ -782,15 +812,18 @@ const RUN = String(Date.now() % 100000).padStart(5,'0'); const P = n => '05' + R
       rr = await kc('/api/prices/basket', { method: 'POST', token: U.token, body: { listId: U.listId } });
       const ubody = (fake.reqs.find(x => x.path === '/v1/basket') || {}).body;
       const qOf = bc => ((ubody && ubody.items.find(x => x.barcode === bc)) || {}).qty;
-      ok(ubody && ubody.items.length === 4 && qOf(B1) === '3' && qOf(INT) === '1.5' && qOf(B2) === '0.1' && qOf(B3) === '99', 'upstream basket: duplicate barcodes merged (2+1), "1,5 ק"ג"→1.5, 0→0.1, 150→99 [' + (ubody && ubody.items.map(x => x.qty).join(',')) + ']');
+      ok(ubody && ubody.items.length === 5 && ubody.items.filter(x => x.q).map(x => x.q).join() === 'לחם' && qOf(B1) === '3' && qOf(INT) === '1.5' && qOf(B2) === '0.1' && qOf(B3) === '99', 'upstream basket: duplicate barcodes merged (2+1), "1,5 ק"ג"→1.5, 0→0.1, 150→99 [' + (ubody && ubody.items.map(x => x.qty).join(',')) + ']');
       ok(ubody && ubody.lat === 31.78 && ubody.lon === 35.22 && ubody.radius_km === 25 && ubody.channels.join() === 'store,online' && ubody.club_chains.join() === '2,4' && !('city' in ubody), 'upstream basket carries location, radius, channels, club chains');
       const bj = rr.j;
-      ok(rr.s === 200 && bj.stores.length === 10 && bj.items_count === 4 && bj.stores[0].store.chain_name && Array.isArray(bj.stores[0].lines) && typeof bj.stores[0].total === 'string', 'basket → top 10 stores in upstream shape');
-      ok(bj.linked.length === 5 && bj.unlinked.length === 1 && bj.unlinked[0].name === 'לחם' && bj.unlinked[0].itemId === idOf(m.state, 'לחם'), 'linked/unlinked item ids');
+      ok(rr.s === 200 && bj.stores.length === 10 && bj.items_count === 5 && bj.stores[0].store.chain_name && Array.isArray(bj.stores[0].lines) && typeof bj.stores[0].total === 'string', 'basket → top 10 stores in upstream shape');
+      ok(bj.linked.length === 5 && bj.matched.join() === idOf(m.state, 'לחם') && bj.unlinked.length === 0, 'linked (by barcode) / matched (by text) item ids; a linked item is never sent as text');
+      const b0 = bj.stores[0], b0Milk = b0 && b0.lines.find(l => l.barcode === B1);
+      ok(b0Milk && b0Milk.item_ids.sort().join() === [idOf(m.state, 'חלב'), idOf(m.state, 'במבה')].sort().join() && !('match' in b0Milk) && !('query' in b0Milk) && Array.isArray(b0.missing_items) && !b0.missing_items.length,
+        'barcode lines: item_ids of every item linked to the product, no match/query; a complete store misses no item');
       const pi = bj.perItem;
       ok(pi[idOf(m.state, 'חלב')].min_price === '6.20' && pi[idOf(m.state, 'במבה')].min_price === '6.20' && pi[idOf(m.state, 'חלב')].chain_name === 'רמי לוי', 'perItem: cheapest unit price + chain per item (shared barcode)');
       ok(pi[idOf(m.state, 'xyz')].min_price === '1.10' && pi[idOf(m.state, 'xyz')].chain_name === 'זול-11' && !bj.stores.some(s => s.store.chain_name === 'זול-11'), 'perItem looks at every upstream store, not only the top 10');
-      ok(bj.prefs && bj.prefs.radius_km === 25 && !(idOf(m.state, 'לחם') in pi), 'basket echoes prefs; unlinked items have no perItem');
+      ok(bj.prefs && bj.prefs.radius_km === 25 && pi[idOf(m.state, 'לחם')].min_price === '7.00', 'basket echoes prefs; a text item has its perItem too');
       fake.reqs = [];
       await kc('/api/prices/basket', { method: 'POST', token: U.token, body: { listId: U.listId } });
       ok(!fake.reqs.length, 'same basket within 2 minutes → cache');
@@ -800,7 +833,39 @@ const RUN = String(Date.now() % 100000).padStart(5,'0'); const P = n => '05' + R
       fake.mode = 'ok';
       const order = (rr.j.stores || []).map(s => s.store.id).join(',');
       ok(rr.s === 200 && order === '207,203,202,201,206,204', 'complete baskets first by total (tie: nearer), then partial ones by score; empty branch dropped [' + order + ']');
+      const s204 = (rr.j.stores || []).find(s => s.store.id === 204);
+      ok(s204 && s204.missing_items.sort().join() === [idOf(m.state, 'חלב'), idOf(m.state, 'במבה'), idOf(m.state, 'xyz')].sort().join(), 'missing_items: every list item linked to a missing barcode');
       await kc('/api/prices/prefs', { method: 'POST', token: U.token, body: { radius_km: 25 } });
+
+      console.log('prices: free-text items next to linked ones');
+      m = await ksend(wu, { type: 'addPasted', items: [{ name: '🥛 חלב  טרי (גדול)', qty: '2' }, { name: 'חלב טרי' }, { name: 'א' }, { name: '• קשקבל!!' }] });
+      fake.reqs = [];
+      rr = await kc('/api/prices/basket', { method: 'POST', token: U.token, body: { listId: U.listId } });
+      {
+        const tb = (fake.reqs.find(x => x.path === '/v1/basket') || {}).body, tj = rr.j;
+        const qs = tb ? tb.items.filter(x => x.q != null).map(x => x.q + '=' + x.qty).sort().join(',') : '';
+        ok(rr.s === 200 && tb.items.length === 7 && qs === ['לחם=1', 'חלב טרי=3', 'קשקבל=1'].sort().join(), 'text queries cleaned (emoji, bracket note, bullet, punctuation, double space), duplicates merged, a name without words not sent [' + qs + ']');
+        const fresh = items(m.state).filter(i => i.name.includes('טרי')).map(i => i.id);
+        const lone = items(m.state).find(i => i.name === 'א'), cheese = items(m.state).find(i => i.name === '• קשקבל!!');
+        ok(fresh.length === 2 && fresh.every(id => tj.matched.includes(id)) && tj.unlinked.map(x => x.itemId).sort().join() === [lone.id, cheese.id].sort().join(), 'matched / unlinked (a name with no searchable words, a query found nowhere)');
+        ok(tj.perItem[idOf(m.state, 'חלב')].min_price === '6.20' && fresh.every(id => tj.perItem[id].min_price === '0.50'), 'a text line whose product is also a linked barcode prices only the text items (and the linked item keeps its own price)');
+        const s0 = tj.stores.find(s => s.store.id === 101) || tj.stores[0];
+        const qLine = s0.lines.find(l => l.query === 'חלב טרי'), bLine = s0.lines.find(l => l.barcode === B1 && !l.query);
+        ok(qLine && bLine && qLine.barcode === B1 && qLine.item_ids.sort().join() === fresh.sort().join() && !bLine.item_ids.some(id => fresh.includes(id)) && s0.missing_items.includes(cheese.id) && !s0.missing_items.includes(lone.id),
+          'same product by text and by barcode: separate lines, each with its own items');
+      }
+      {
+        // an API without free-text items: 422 on {q} → the linked items alone, the text items unlinked (no 502)
+        await kc('/api/prices/prefs', { method: 'POST', token: U.token, body: { radius_km: 26 } });   // a fresh cache key
+        fake.mode = 'noq'; fake.reqs = [];
+        rr = await kc('/api/prices/basket', { method: 'POST', token: U.token, body: { listId: U.listId } });
+        fake.mode = 'ok';
+        const sent = fake.reqs.filter(x => x.path === '/v1/basket').map(x => x.body.items.some(i => i.q != null) ? 'q' : 'b').join();
+        const tj = rr.j || {};
+        ok(rr.s === 200 && sent === 'q,b' && Array.isArray(tj.stores) && tj.stores.length > 0 && Array.isArray(tj.matched) && !tj.matched.length
+          && tj.unlinked.some(x => x.name === 'חלב טרי') && tj.perItem[idOf(m.state, 'חלב')].min_price === '6.20', 'older price API (422 on {q}): retried with the linked items only [' + sent + ']');
+        await kc('/api/prices/prefs', { method: 'POST', token: U.token, body: { radius_km: 25 } });
+      }
 
       console.log('prices: linkProduct validation');
       const okId = idOf(m.state, 'לחם');

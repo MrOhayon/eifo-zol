@@ -644,13 +644,42 @@ function locParams(pr, withLocation) {
   q.set('channels', pr.channels.join(','));
   return q;
 }
-// the free-text qty of a list item → a basket quantity: its leading number (decimals too), 0.1..99, default 1
+// the free-text qty of a list item → a basket quantity: its leading number (decimals too), 0.1..99, default 1.
+// Grams count in kg, like "1 ק"ג" (weighed goods are priced per kg): "500 גרם" → 0.5, not 500 → 99.
 function basketQty(q) {
-  const m = /^\s*(\d+(?:[.,]\d+)?)/.exec(str(q));
-  const n = m ? parseFloat(m[1].replace(',', '.')) : 1;
+  const m = /^\s*(\d+(?:[.,]\d+)?)(?:\s*(גרם|גר['׳]?|ג['׳]|grams?|gr?)(?=$|[\s.,;)]))?/i.exec(str(q));
+  let n = m ? parseFloat(m[1].replace(',', '.')) : 1;
+  if (m && m[2]) n /= 1000;
   return Math.min(99, Math.max(0.1, Number.isFinite(n) ? n : 1));
 }
 const fmtQty = (n) => String(Math.round(n * 100) / 100);
+// A list item's text → the free-text query for the price API ("2 עגבניות 🍅" → "עגבניות", "חלב (של תנובה)" →
+// "חלב"); '' when no word is left. Not normText: the API matches whole words of the product name literally, so
+// "צ'יפס", "חלב 3%" and "1.5" must keep their ' % and . marks.
+const QUERY_MAX = 80;
+function searchQuery(name) {
+  let s = str(name).replace(/\s+/g, ' ').trim();
+  if (CAT) {
+    try {
+      if (typeof CAT.cleanItemText === 'function') { const c = CAT.cleanItemText(s); if (c) s = c; }
+      if (typeof CAT.parseQuantity === 'function') { const n = CAT.parseQuantity(s).name; if (n) s = n; }
+    } catch (e) { /* the raw text below */ }
+  }
+  const words = (t) => t
+    .replace(/[֑-ׇ]/g, '')                              // niqqud and cantillation marks
+    .replace(/[^\p{L}\p{N}%'"׳״.\-\s]/gu, ' ')                    // emoji, bullets, punctuation
+    .replace(/(^|\s)[-'"׳״.]+/g, '$1').replace(/[-'"׳״.]+(?=\s|$)/g, '')   // stray marks at word edges
+    .split(/\s+/).filter(Boolean);
+  const letters = (w) => w.join('').replace(/[^\p{L}]/gu, '').length;
+  let toks = words(s.replace(/\([^)]*\)|\[[^\]]*\]/g, ' '));        // a note in brackets is no part of the product
+  if (letters(toks) < 2) toks = words(s);
+  if (letters(toks) < 2) return '';
+  let q = '';
+  // lengths in code points, as the API counts them ("𝐀" is two UTF-16 units but one character: a 422)
+  const len = (t) => Array.from(t).length;
+  for (const w of toks) { const n = q ? q + ' ' + w : w; if (len(n) > QUERY_MAX) break; q = n; }
+  return len(q) >= 2 ? q : '';
+}
 
 async function handlePrices(req, res, url, p, body, user, phone) {
   if (!pricesReady()) return json(res, 503, { error: 'prices_unavailable' });
@@ -723,38 +752,74 @@ async function handlePrices(req, res, url, p, body, user, phone) {
       if (!L.members.includes(phone)) return json(res, 403, { error: 'not a member' });
       const pr = prefsOf(user);
       if (!hasLocation(pr)) return json(res, 400, { error: 'no_location' });
-      const linked = [], unlinked = [], qtyBy = new Map(), idsBy = new Map();
+      // Every item is priced (the cart too, as before): an item linked to a product by its barcode, any other
+      // one by its text ({q}: the API picks the matching product per store). Duplicates merge (qty summed).
+      // linked: barcode items · matched: text items found in some store · unlinked: the rest (found nowhere,
+      // no searchable words, or over the API's 200-item cap).
+      const linked = [], textItems = [], qtyBy = new Map(), idsBy = new Map(), qQty = new Map(), qIds = new Map();
+      const push = (m, k, id) => (m.get(k) || m.set(k, []).get(k)).push(id);
+      const atCap = () => qtyBy.size + qQty.size >= 200;                   // upstream's per-request cap
       for (const c of L.items) for (const it of c.items) {
         if (validBarcode(it.barcode)) {
           linked.push(it.id);
-          if (!qtyBy.has(it.barcode) && qtyBy.size >= 200) continue;   // upstream's per-request cap
+          if (!qtyBy.has(it.barcode) && atCap()) continue;
           qtyBy.set(it.barcode, Math.min(99, (qtyBy.get(it.barcode) || 0) + basketQty(it.qty)));
-          (idsBy.get(it.barcode) || idsBy.set(it.barcode, []).get(it.barcode)).push(it.id);
-        } else unlinked.push({ itemId: it.id, name: it.name });
+          push(idsBy, it.barcode, it.id);
+        } else {
+          const q = searchQuery(it.name);
+          textItems.push({ it, q });
+          if (!q || (!qQty.has(q) && atCap())) continue;
+          qQty.set(q, Math.min(99, (qQty.get(q) || 0) + basketQty(it.qty)));
+          push(qIds, q, it.id);
+        }
       }
       const perItem = Object.create(null);
-      if (!qtyBy.size) return json(res, 200, { stores: [], items_count: 0, linked, unlinked, perItem, prefs: pr });
-      const ub = { items: [...qtyBy].map(([barcode, q]) => ({ barcode, qty: fmtQty(q) })) };
+      const unlinkedOf = (found) => textItems.filter(x => !(x.q && qIds.has(x.q) && found.has(x.q))).map(x => ({ itemId: x.it.id, name: x.it.name }));
+      if (!qtyBy.size && !qQty.size) return json(res, 200, { stores: [], items_count: 0, linked, matched: [], unlinked: unlinkedOf(new Set()), perItem, prefs: pr });
+      const ub = { items: [...[...qtyBy].map(([barcode, q]) => ({ barcode, qty: fmtQty(q) })), ...[...qQty].map(([q, n]) => ({ q, qty: fmtQty(n) }))] };
       if (pr.lat != null && pr.lon != null) { ub.lat = pr.lat; ub.lon = pr.lon; } else ub.city = pr.city;
       Object.assign(ub, { radius_km: pr.radius_km, channels: pr.channels, club_chains: pr.club_chains });
       const key = JSON.stringify(ub);
       let up = priceCache.basket.get(key);
       if (!up) {
-        const j = await upstream('/v1/basket', ub);
+        let j;
+        try { j = await upstream('/v1/basket', ub); } catch (e) {
+          // An API older than free-text items rejects every {q} item, and with it the whole body (422): price the
+          // linked items alone, the text items are then found nowhere (unlinked), instead of failing the basket.
+          if (!(e instanceof UpstreamError) || e.message !== 'status 422' || !qQty.size) throw e;
+          j = qtyBy.size ? await upstream('/v1/basket', Object.assign({}, ub, { items: ub.items.filter(x => x.barcode) })) : { stores: [], items_count: 0 };
+        }
         if (!isPlainObj(j) || !Array.isArray(j.stores)) throw new UpstreamError('basket shape');
-        up = { stores: j.stores.filter(s => isPlainObj(s) && isPlainObj(s.store)), items_count: intOr(j.items_count, qtyBy.size) };
+        up = { stores: j.stores.filter(s => isPlainObj(s) && isPlainObj(s.store)), items_count: intOr(j.items_count, qtyBy.size + qQty.size) };
         priceCache.basket.set(key, up);
       }
-      // cheapest unit price per linked item over every store upstream returned (not only the top 10)
-      const best = new Map();
+      // A line answers a text item when it carries its query (its barcode is then the product the store matched,
+      // which may also be a linked item's product: the two are kept apart); otherwise a linked barcode.
+      const lineIds = (ln) => (typeof ln.query === 'string' && ln.query ? qIds.get(ln.query) : idsBy.get(ln.barcode)) || null;
+      const lineKey = (ln) => (typeof ln.query === 'string' && ln.query ? 'q:' + ln.query : 'b:' + ln.barcode);
+      // cheapest unit price per item over every store upstream returned (not only the top 10); text items are
+      // "matched" when any store has them
+      const best = new Map(), found = new Set();
       for (const s of up.stores) for (const ln of (Array.isArray(s.lines) ? s.lines : [])) {
-        if (!isPlainObj(ln) || !qtyBy.has(ln.barcode)) continue;
+        if (!isPlainObj(ln) || !lineIds(ln)) continue;
+        if (typeof ln.query === 'string' && ln.query) found.add(ln.query);
         const price = priceStr(ln.unit_price), n = price == null ? NaN : parseFloat(price);
         if (!Number.isFinite(n)) continue;
-        const cur = best.get(ln.barcode);
-        if (!cur || n < cur.n) best.set(ln.barcode, { n, min_price: price, chain_name: str(s.store.chain_name) });
+        const k = lineKey(ln), cur = best.get(k);
+        if (!cur || n < cur.n) best.set(k, { n, ids: lineIds(ln), min_price: price, chain_name: str(s.store.chain_name) });
       }
-      best.forEach((b, barcode) => idsBy.get(barcode).forEach(id => { perItem[id] = { min_price: b.min_price, chain_name: b.chain_name }; }));
+      best.forEach(b => b.ids.forEach(id => { perItem[id] = { min_price: b.min_price, chain_name: b.chain_name }; }));
+      const matched = textItems.filter(x => x.q && found.has(x.q) && qIds.has(x.q)).map(x => x.it.id);
+      const unlinked = unlinkedOf(found);
+      // per store, which list items each line answers and which list items it is missing (upstream's own
+      // `missing` holds barcodes and queries); copies, the cached answer is shared between lists
+      const forClient = (s) => {
+        const missing = Array.isArray(s.missing) ? s.missing : [];
+        return Object.assign({}, s, {
+          lines: (Array.isArray(s.lines) ? s.lines : []).filter(isPlainObj).map(ln => Object.assign({}, ln, { item_ids: lineIds(ln) || [] })),
+          missing_items: [].concat(...missing.map(m => (typeof m === 'string' && (qIds.get(m) || idsBy.get(m))) || [])),
+        });
+      };
       // a branch that has none of the linked items is not a basket option (it would show ₪0.00)
       const offered = up.stores.filter(s => isPlainObj(s) && Number(s.available_count) > 0);
       // Upstream orders by score (total + penalty × missing), so a branch missing items can rank above a complete
@@ -767,7 +832,7 @@ async function handlePrices(req, res, url, p, body, user, phone) {
       offered.sort((a, b) => (full(b) - full(a))
         || (full(a) ? num(a.total) - num(b.total) : num(a.score) - num(b.score))
         || dist(a) - dist(b));
-      return json(res, 200, { stores: offered.slice(0, 10), items_count: up.items_count, linked, unlinked, perItem, prefs: pr });
+      return json(res, 200, { stores: offered.slice(0, 10).map(forClient), items_count: up.items_count, linked, matched, unlinked, perItem, prefs: pr });
     }
     return json(res, 404, { error: 'not found' });
   } catch (e) {

@@ -1,4 +1,4 @@
-"""POST /v1/basket -- cheapest single store for a list of barcodes."""
+"""POST /v1/basket -- cheapest single store for a list of barcodes and/or free-text items."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import LocationFilter
 from app.core.db import get_session
 from app.schemas.basket import BasketRequest, BasketResponse
-from app.services.basket import compute_basket
+from app.services.basket import BasketInput, QueryItem, compute_basket
 
 router = APIRouter()
 
@@ -21,9 +21,10 @@ def basket(
 ) -> BasketResponse:
     """Price ``items`` at every store in the location filter; best 20 by score."""
     loc = LocationFilter.from_body(body)
-    return compute_basket(
-        session,
-        [(item.barcode, item.qty) for item in body.items],
-        loc,
-        body.club_chains,
-    )
+    items: list[BasketInput] = [
+        (item.barcode, item.qty)
+        if item.barcode is not None
+        else QueryItem(q=str(item.q), qty=item.qty)
+        for item in body.items
+    ]
+    return compute_basket(session, items, loc, body.club_chains)
