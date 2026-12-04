@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" id="themeColor" content="#f2f3f0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="רשימת קניות">
+<meta name="format-detection" content="telephone=no">
+<title>רשימת קניות</title>
+<script>/* theme before first paint: no flash in a dark aisle */
+(function(){var t=null;try{t=localStorage.getItem('shop_theme')}catch(e){}
+var d=t==='dark'||(t==='auto'&&!!(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches));
+document.documentElement.setAttribute('data-theme',d?'dark':'light');
+var m=document.getElementById('themeColor');if(m)m.setAttribute('content',d?'#0e100f':'#f2f3f0');})();
+</script>
+<link rel="stylesheet" href="/css/app.css">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<script src="/js/jsqr.js" defer></script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-check"   viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-x"       viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-plus"    viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-minus"   viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+  <symbol id="i-edit"    viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></symbol>
+  <symbol id="i-trash"   viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v5M14 11v5"/></symbol>
+  <symbol id="i-share"   viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M7 10H5v11h14V10h-2"/></symbol>
+  <symbol id="i-users"   viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.8a3.5 3.5 0 010 6.4"/><path d="M18 14.8c1.8.7 3 2.4 3.5 5.2"/></symbol>
+  <symbol id="i-home-add" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4.5"/><path d="M12 8.5v7M8.5 12h7"/></symbol>
+  <symbol id="i-logout"  viewBox="0 0 24 24"><path d="M14 4h4a2 2 0 012 2v12a2 2 0 01-2 2h-4"/><path d="M10 8l-4 4 4 4"/><path d="M6 12h10"/></symbol>
+  <symbol id="i-paste"   viewBox="0 0 24 24"><rect x="6" y="4.5" width="12" height="16" rx="2"/><path d="M9 4.5V3h6v1.5"/><path d="M9 10h6M9 14h4"/></symbol>
+  <symbol id="i-reset"   viewBox="0 0 24 24"><path d="M4 12a8 8 0 108-8 8.2 8.2 0 00-5.7 2.3L4 8.5"/><path d="M4 4v4.5h4.5"/></symbol>
+  <symbol id="i-camera"  viewBox="0 0 24 24"><path d="M4 8h3l1.5-2.5h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+  <symbol id="i-image"   viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.5"/><path d="M20 16l-5-5-8 8"/></symbol>
+  <symbol id="i-moon"    viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/></symbol>
+  <symbol id="i-sun"     viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+  <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-chevron-back" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+  <symbol id="i-chevron-fwd"  viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-crown"   viewBox="0 0 24 24"><path d="M4 19h16"/><path d="M4 15.5L3 6.5l5 4 4-6 4 6 5-4-1 9z"/></symbol>
+  <symbol id="i-qr"      viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2.5v2.5H14zM17.5 17.5H20V20h-2.5z"/></symbol>
+  <symbol id="i-scan"    viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3"/><path d="M7 12h10"/></symbol>
+  <symbol id="i-copy"    viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/></symbol>
+  <symbol id="i-lists"   viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></symbol>
+  <symbol id="i-chat"    viewBox="0 0 24 24"><path d="M4 20l1.3-3.9A8 8 0 1112 20a8 8 0 01-4-1.1z"/></symbol>
+  <symbol id="i-cart"    viewBox="0 0 24 24"><path d="M3 4h2.2l2.1 10.5h10.4L20 7H6.4"/><circle cx="9" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/></symbol>
+  <symbol id="i-more"    viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.6" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-offline" viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M8.5 16.5a5 5 0 017 0M5 12.5a10 10 0 015.2-2.8M14.5 9.8A10 10 0 0119 12.5M2 9a15 15 0 014.3-2.8M12 5a15 15 0 0110 4"/><path d="M12 20h.01"/></symbol>
+  <symbol id="i-invite"   viewBox="0 0 24 24"><circle cx="9.5" cy="8" r="3.5"/><path d="M3 20c.8-3.4 3.3-5.5 6.5-5.5s5.7 2.1 6.5 5.5"/><path d="M19 7.5v6M16 10.5h6"/></symbol>
+  <symbol id="i-cat-add"  viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><path d="M17 14v6M14 17h6"/></symbol>
+  <symbol id="i-sort"     viewBox="0 0 24 24"><path d="M4 6h16M4 12h11M4 18h6"/></symbol>
+  <symbol id="i-list-add" viewBox="0 0 24 24"><path d="M4 6h11M4 12h11M4 18h7M18 15v6M15 18h6"/></symbol>
+  <symbol id="i-tag"      viewBox="0 0 24 24"><path d="M3.5 12.4V4.8a1.3 1.3 0 011.3-1.3h7.6l8.3 8.3a1.6 1.6 0 010 2.3l-6.9 6.9a1.6 1.6 0 01-2.3 0z"/><circle cx="8.2" cy="8.2" r="1.6"/></symbol>
+  <symbol id="i-pin"      viewBox="0 0 24 24"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0113 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></symbol>
+  <symbol id="i-locate"   viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.8"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></symbol>
+  <symbol id="i-search"   viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></symbol>
+</svg>
+
+<div id="srLive" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+
+<!-- ============ login: phone first (§6.9) ============ -->
+<main class="ob" id="loginScreen" hidden>
+  <div class="ob-card">
+    <div class="ob-hero ob-rise">
+      <img class="ob-logo" src="/logo.svg" alt="" width="72" height="72">
+      <span class="ob-chip" id="obInvite" hidden><svg class="icon icon--sm" aria-hidden="true"><use href="#i-invite"/></svg>הוזמנת לרשימה משותפת</span>
+      <h1 class="ob-title" id="obTitle">רשימת קניות</h1>
+      <p class="ob-sub" id="obSub">רשימה אחת לכל הבית, שמתעדכנת אצל כולם ברגע.</p>
+    </div>
+    <form class="ob-form ob-rise" id="obForm" data-step="phone" novalidate>
+      <div class="ob-group" id="obPhoneGroup">
+        <label class="ob-label" for="loginPhone">טלפון</label>
+        <input class="field ob-phone" id="loginPhone" type="tel" inputmode="tel" autocomplete="tel-national" dir="ltr" placeholder="050-1234567" enterkeyhint="go" aria-describedby="phoneMsg">
+        <p class="field-msg" id="phoneMsg" aria-live="polite"></p>
+      </div>
+      <div id="obStep2" hidden>
+        <div class="ob-group">
+          <div class="ob-echo"><bdi id="obPhoneEcho" dir="ltr"></bdi><button type="button" class="btn btn-plain" id="obChange">שינוי</button></div>
+        </div>
+        <div class="ob-group" id="obNameGroup" style="margin-block-start:16px">
+          <label class="ob-label" for="loginName">שם</label>
+          <input class="field" id="loginName" type="text" autocomplete="name" maxlength="40" enterkeyhint="done" aria-describedby="nameHelp nameMsg">
+          <p class="ob-help" id="nameHelp">השם שיופיע לשותפים</p>
+          <p class="field-msg" id="nameMsg" aria-live="polite"></p>
+        </div>
+        <fieldset class="ob-group ob-fieldset" id="obGenderGroup" style="margin-block-start:12px">
+          <legend class="ob-label">איך לפנות אליך?</legend>
+          <div class="seg" id="genderSeg" style="--n:2" data-none>
+            <span class="seg-thumb" aria-hidden="true"></span>
+            <label class="seg-opt"><input type="radio" name="gender" value="m" id="gM">אתה</label>
+            <label class="seg-opt"><input type="radio" name="gender" value="f" id="gF">את</label>
+          </div>
+          <p class="field-msg" id="genderMsg" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <button class="btn btn-primary ob-cta" id="loginBtn" type="submit"><span id="loginBtnLabel">המשך</span></button>
+    </form>
+    <p class="ob-foot ob-rise">בלי סיסמה. מספר הטלפון מזהה אותך ברשימה ומאפשר לשותפים לשלוח לך וואטסאפ.</p>
+  </div>
+</main>
+
+<!-- ============ app ============ -->
+<div class="app" id="app" hidden>
+  <header class="nav" id="nav">
+    <div class="nav-material" aria-hidden="true"></div>
+    <div class="nav-bar">
+      <button class="nav-account" id="accountBtn" type="button" aria-label="החשבון שלי" aria-haspopup="dialog"><span class="avatar" id="userName" aria-hidden="true">?</span></button>
+      <div class="nav-title" id="navTitle" aria-hidden="true"><span class="nav-title-main" id="navTitleMain"></span><span class="nav-title-sub" id="navTitleSub"></span></div>
+      <div class="nav-end">
+        <button class="nav-text" id="editBtn" type="button" aria-pressed="false">עריכה</button>
+        <button class="nav-more" id="moreBtn" type="button" aria-label="פעולות לרשימה" aria-haspopup="dialog"><span class="chip"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></span></button>
+      </div>
+    </div>
+    <div class="nav-progress" aria-hidden="true"><div class="nav-progress-fill" id="progressFill"></div></div>
+  </header>
+
+  <div class="wrap">
+    <div class="hero">
+      <h1 class="hero-title"><button class="title-btn" id="listSwitch" type="button" aria-disabled="true"><span class="t" id="listTitle">רשימת קניות</span><svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></button></h1>
+      <div id="heroSentinel" aria-hidden="true"></div>
+      <div class="meta">
+        <span class="live" id="live"><span class="dot" aria-hidden="true"></span><span class="sr-only" id="liveText">מתחבר…</span></span>
+        <span class="progress" id="progress" aria-live="off">טוען את הרשימה…</span>
+        <span class="meta-end">
+          <button class="facepile" id="membersBtn" type="button" hidden></button>
+          <button class="pill-invite" id="invitePill" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#i-invite"/></svg>הזמנה</button>
+        </span>
+      </div>
+    </div>
+
+    <div class="nudge" id="installBanner" hidden>
+      <svg class="icon" aria-hidden="true"><use href="#i-home-add"/></svg>
+      <span class="nudge-text">להוסיף את הרשימה למסך הבית?</span>
+      <button class="btn btn-plain" id="ibDone" type="button">איך?</button>
+      <button class="icon-btn" id="ibClose" type="button" aria-label="לא עכשיו"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </div>
+
+    <div id="regroupSlot"></div>
+    <div class="list" id="list"></div>
+    <button class="price-cta" id="priceCta" type="button" hidden><span class="price-cta-ic" aria-hidden="true"><svg class="icon"><use href="#i-tag"/></svg></span><span class="price-cta-txt"><span class="price-cta-title">כמה עולה הסל?</span><span class="price-cta-sub" id="priceCtaSub">השוואת מחירים בסניפים שלידך</span></span><svg class="icon chev icon--dir" aria-hidden="true"><use href="#i-chevron-fwd"/></svg></button>
+    <div class="state" id="empty" hidden>
+      <svg class="icon icon--lg" aria-hidden="true"><use href="#i-cart"/></svg>
+      <h2 class="state-title">הרשימה ריקה</h2>
+      <p class="state-sub">מה צריך לקנות? אפשר להקליד מוצר למטה או להדביק רשימה</p>
+      <button class="btn btn-primary" id="emptyAdd" type="button">הוספת מוצר</button>
+    </div>
+  </div>
+</div>
+
+<button class="conn-pill" id="connPill" type="button" hidden></button>
+<button class="cart-pill" id="cartPill" type="button" hidden data-hidden aria-label="מעבר לעגלה"><svg class="icon" aria-hidden="true"><use href="#i-cart"/></svg><span class="cart-pill-n" aria-hidden="true"></span></button>
+
+<!-- ============ add bar (§6.5: suggestions panel above the field, receipt pill at inline-start) ============ -->
+<div class="addbar" id="addBar" hidden>
+  <div class="ab-inner">
+    <div class="ab-panel" id="abPanel" hidden></div>
+    <div class="ab-receipt" id="abReceipt" hidden></div>
+    <form class="ab-field" id="abForm" autocomplete="off">
+      <input class="ab-input" id="abInput" type="text" dir="auto" placeholder="מה צריך לקנות?" enterkeyhint="enter" maxlength="600" autocomplete="off" aria-label="הוספת מוצר לרשימה" aria-describedby="abMsg" role="combobox" aria-expanded="false" aria-controls="abPanel" aria-autocomplete="list">
+      <button class="ab-chip" id="abChip" type="button" hidden><span class="e" id="abChipEmoji"></span><span class="n" id="abChipName"></span><svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
+      <span id="abQty" hidden></span>
+      <button class="ab-btn" id="abPaste" type="button" aria-label="הוספת כמה מוצרים"><svg class="icon" aria-hidden="true"><use href="#i-list-add"/></svg></button>
+      <button class="ab-btn ab-add" id="abAdd" type="submit" aria-label="הוספה"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+    </form>
+    <p class="ab-msg" id="abMsg" role="status" hidden></p>
+  </div>
+</div>
+
+<!-- ============ sheets (§6.6) ============ -->
+
+<!-- ⋯ actions -->
+<div class="modal" id="actionsSheet" data-size="fit" data-popover="end" hidden>
+  <div class="sheet-scrim"></div>
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="actionsSheet-title" tabindex="-1">
+    <div class="sheet-grabber" aria-hidden="true"></div>
+    <header class="sheet-head">
+      <div class="sheet-titles"><h2 class="sheet-title" id="actionsSheet-title">הרשימה</h2><p class="sheet-sub" id="actionsOffline" hidden>אין חיבור, אפשר רק לצפות</p></div>
+      <button class="sheet-x" type="button" data-sheet-close aria-label="סגירה"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </header>
+    <div class="sheet-body">
+      <div class="tiles">
+        <button class="tile" id="shareBtn" type="button"><svg class="icon" aria-hidden="true"><use href="#i-invite"/></svg>הזמנה לרשימה</button>
+        <button class="tile" id="pasteBtn" type="button" data-write><svg class="icon" aria-hidden="true"><use href="#i-paste"/></svg>הדבקת רשימה</button>
+        <button class="tile" id="addCatBtn" type="button" data-write><svg class="icon" aria-hidden="true"><use href="#i-cat-add"/></svg>מחלקה חדשה</button>
+      </div>
+      <div class="sgroup" id="pricesGroup" hidden>
+        <button class="srow" id="menuPrices" type="button"><svg class="icon" aria-hidden="true"><use href="#i-tag"/></svg><span class="srow-label">כמה עולה הסל?</span><span class="srow-value" id="menuPricesValue"></span><svg class="icon chev icon--dir" aria-hidden="true"><use href="#i-chevron-fwd"/></svg></button>
+      </div>
+      <div class="sgroup">
+        <button class="srow" id="menuMembers" type="button"><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg><span class="srow-label">משתתפים</span><span class="srow-value" id="menuMembersCount"></span><svg class="icon chev icon--dir" aria-hidden="true"><use href="#i-chevron-fwd"/></svg></button>
+        <button class="srow" id="menuLists" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#i-lists"/></svg><span class="srow-label">הרשימות שלי</span><svg class="icon chev icon--dir" aria-hidden="true"><use href="#i-chevron-fwd"/></svg></button>
+        <button class="srow" id="menuRegroup" type="button" data-write hidden><svg class="icon" aria-hidden="true"><use href="#i-sort"/></svg><span class="srow-label">סידור לפי מחלקות</span><span class="srow-value" id="menuRegroupCount"></span></button>
+      </div>
+      <div class="sgroup" id="dangerGroup">
+        <button class="srow danger" id="clearDoneBtn" type="button" data-write hidden><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg><span class="srow-label">ניקוי העגלה</span><span class="srow-value" id="clearDoneCount"></span></button>
+        <button class="srow danger" id="resetBtn" type="button" data-write hidden><svg class="icon icon--dir" aria-hidden="true"><use href="#i-reset"/></svg><span class="srow-label">ריקון הרשימה</span></button>
+        <button class="srow danger" id="menuLeave" type="button"><svg class="icon icon--dir" id="menuLeaveIcon" aria-hidden="true"><use href="#i-logout"/></svg><span class="srow-label" id="menuLeaveLabel">עזיבת הרשימה</span></button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- account -->
+<div class="modal" id="accountSheet" data-size="fit" data-popover="start" hidden>
+  <div class="sheet-scrim"></div>
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="accountSheet-title" tabindex="-1">
+    <div class="sheet-grabber" aria-hidden="true"></div>
+    <header class="sheet-head">
+      <div class="sheet-titles"><h2 class="sheet-title sr-only" id="accountSheet-title">החשבון שלי</h2>
+        <div class="acct-head"><span class="avatar avatar--lg" id="accountAvatar" aria-hidden="true">?</span><div><div class="acct-name" id="accountName"></div><div class="acct-phone" id="accountPhone"></div></div></div>
+      </div>
+      <button class="sheet-x" type="button" data-sheet-close aria-label="סגירה"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </header>
+    <div class="sheet-body">
+      <p class="sgroup-title" id="themeLabel">מראה</p>
+      <div class="seg" id="themeSeg" role="radiogroup" aria-labelledby="themeLabel" style="--n:3;margin-block:8px 16px">
+        <span class="seg-thumb" aria-hidden="true"></span>
+        <label class="seg-opt"><input type="radio" name="theme" value="light">בהיר</label>
+        <label class="seg-opt"><input type="radio" name="theme" value="dark">כהה</label>
+        <label class="seg-opt"><input type="radio" name="theme" value="auto">לפי הטלפון</label>
+      </div>
+      <div class="sgroup" id="installGroup">
+        <button class="srow" id="installBtn" type="button"><svg class="icon" aria-hidden="true"><use href="#i-home-add"/></svg><span class="srow-label">הוספה למסך הבית</span><svg class="icon chev icon--dir" aria-hidden="true"><use href="#i-chevron-fwd"/></svg></button>
+      </div>
+      <div class="sgroup">
+        <button class="srow danger" id="logoutBtn" type="button"><svg class="icon icon--dir" aria-hidden="true"><use href="#i-logout"/></svg><span class="srow-label">התנתקות</span></button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- share -->
+<div class="modal" id="shareModal" data-size="fit" hidden>
+  <div class="sheet-scrim"></div>
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="shareModal-title" tabindex="-1">
+    <div class="sheet-grabber" aria-hidden="true"></div>
+    <header class="sheet-head">
+      <div class="sheet-titles"><h2 class="sheet-title" id="shareModal-title">שיתוף הרשימה</h2><p class="sheet-sub">מי שיסרוק או יפתח את הקישור יצטרף לרשימה.</p></div>
+      <button class="sheet-x" id="shareClose" type="button" data-sheet-close aria-label="סגירה"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </header>
+    <div class="sheet-body">
+      <div class="seg share-tabs" id="shareTabs" role="tablist" style="--n:2">
+        <span class="seg-thumb" aria-hidden="true"></span>
+        <button class="seg-opt" id="shareTabCode" type="button" role="tab" aria-selected="true" aria-controls="shareCodePanel">הקוד שלי</button>
+        <button class="seg-opt" id="scanBtn" type="button" role="tab" aria-selected="false" aria-controls="scanArea">סריקת קוד</button>
+      </div>
+      <div class="share-panel" id="shareCodePanel" role="tabpanel" aria-labelledby="shareTabCode">
+        <div class="qr-card"><img id="shareQr" alt="קוד QR להצטרפות לרשימה" width="196" height="196"></div>
+        <p class="share-link" id="shareLink"></p>
+        <button class="sbtn sbtn-primary" id="shareSend" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg><span>שליחת קישור</span></button>
+        <button class="sbtn sbtn-secondary" id="shareCopy" type="button"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span id="shareCopyLabel">העתקת קישור</span></button>
+      </div>
+      <div class="share-panel" id="scanArea" role="tabpanel" aria-labelledby="scanBtn" hidden>
+        <div class="scan-view"><video id="scanVideo" autoplay playsinline muted></video><div class="scan-frame" aria-hidden="true"></div></div>
+        <p class="scan-status" id="scanStatus" aria-live="polite"></p>
+        <button class="sbtn sbtn-secondary" id="scanRetry" type="button" hidden>לנסות שוב</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- paste -->
+<div class="modal" id="pasteModal" data-size="large" hidden>
+  <div class="sheet-scrim"></div>
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="pasteModal-title" tabindex="-1">
+    <div class="sheet-grabber" aria-hidden="true"></div>
+    <header class="sheet-head">
+      <div class="sheet-titles"><h2 class="sheet-title" id="pasteModal-title">הוספת כמה מוצרים</h2><p class="sheet-sub">מדביקים רשימה מוואטסאפ או מהפתקים — מוצר בכל שורה או מופרדים בפסיק. כמות: ״3 חלב״.</p></div>
+      <button class="sheet-x" type="button" data-sheet-close aria-label="סגירה"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </header>
+    <div class="sheet-body">
+      <label class="sr-only" for="pasteText">הרשימה להדבקה</label>
+      <textarea class="field" id="pasteText" placeholder="3 חלב&#10;קוטג׳&#10;אבטיח" data-no-drag></textarea>
+      <div class="paste-preview" id="pastePreview" aria-live="polite"><p class="paste-sum">הרשימה תופיע כאן, מחולקת למחלקות</p></div>
+    </div>
+    <footer class="sheet-foot">
+      <button class="sbtn sbtn-primary" id="pasteApply" type="button" disabled><span id="pasteCount">אין מה להוסיף</span></button>
+    </footer>
+  </section>
+</div>
+
+<!-- image viewer -->
+<div class="modal" id="imgView" data-variant="viewer" hidden>
+  <div class="sheet-scrim"></div>
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="imgView-title" tabindex="-1">
+    <h2 class="sr-only" id="imgView-title">תמונה</h2>
+    <button class="viewer-x" id="imgViewClose" type="button" data-sheet-close aria-label="סגירה"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+    <img class="viewer-img" id="imgViewImg" alt="">
+    <p class="viewer-cap" id="imgViewCap"></p>
+  </section>
+</div>
+
+<!-- done -->
+<div class="modal" id="doneModal" data-size="fit" hidden>
+  <div class="sheet-scrim"></div>
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="doneModal-title" tabindex="-1">
+    <div class="sheet-grabber" aria-hidden="true"></div>
+    <div class="sheet-body" style="padding-block-start:24px">
+      <div class="dn-badge" id="doneBadge" aria-hidden="true"><span class="c"></span><svg viewBox="0 0 24 24"><path pathLength="1" d="M6.5 12.5l3.6 3.6 7.4-8.2"/></svg></div>
+      <h2 class="sheet-title" id="doneModal-title">סיימת! הכול בעגלה</h2>
+      <p class="sheet-sub" id="doneMsg" style="margin-block-end:16px"></p>
+      <div class="wa-list" id="doneWaList"></div>
+    </div>
+    <footer class="sheet-foot">
+      <button class="sbtn sbtn-secondary" id="doneClose" type="button" data-sheet-close>סגירה</button>
+    </footer>
+  </section>
+</div>
+
+<!-- members -->
+<div class="modal" id="membersModal" data-size="fit" hidden>
+  <div class="sheet-scrim"></div>
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="membersModal-title" tabindex="-1">
+    <div class="sheet-grabber" aria-hidden="true"></div>
+    <header class="sheet-head">
+      <div class="sheet-titles"><h2 class="sheet-title" id="membersModal-title">משתתפים</h2><p class="sheet-sub" id="membersSub"></p></div>
+      <button class="sheet-x" id="membersClose" type="button" data-sheet-close aria-label="סגירה"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </header>
+    <div class="sheet-body">
+      <div class="sgroup"><button class="srow" id="membersInvite" type="button"><svg class="icon" aria-hidden="true"><use href="#i-invite"/></svg><span class="srow-label">הזמנת משתתפים</span></button></div>
+      <div class="sgroup" id="membersList"></div>
+    </div>
+    <footer class="sheet-foot">
+      <button class="sbtn sbtn-danger-soft" id="leaveListBtn" type="button">עזיבת הרשימה</button>
+    </footer>
+  </section>
+</div>
+
+<!-- lists -->
+<div class="modal" id="listsModal" data-size="fit" hidden>
+  <div class="sheet-scrim"></div>
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="listsModal-title" tabindex="-1">
+    <div class="sheet-grabber" aria-hidden="true"></div>
+    <header class="sheet-head">
+      <div class="sheet-titles"><h2 class="sheet-title" id="listsModal-title">הרשימות שלי</h2></div>
+      <button class="sheet-x" id="listsClose" type="button" data-sheet-close aria-label="סגירה"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </header>
+    <div class="sheet-body"><div class="sgroup" id="listsList"></div></div>
+  </section>
+</div>
+
+<!-- aisle picker (move an item / add-bar chip) -->
+<div class="modal" id="aisleSheet" data-size="fit" hidden>
+  <div class="sheet-scrim"></div>
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="aisleSheet-title" tabindex="-1">
+    <div class="sheet-grabber" aria-hidden="true"></div>
+    <header class="sheet-head">
+      <div class="sheet-titles"><h2 class="sheet-title" id="aisleSheet-title">באיזו מחלקה?</h2><p class="sheet-sub" id="aisleSheetSub"></p></div>
+      <button class="sheet-x" type="button" data-sheet-close aria-label="סגירה"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </header>
+    <div class="sheet-body"><div class="aisle-grid" id="aisleGrid" role="radiogroup" aria-labelledby="aisleSheet-title"></div></div>
+  </section>
+</div>
+
+<!-- prices: basket results (cheapest store) -->
+<div class="modal" id="pricesSheet" data-size="large" hidden>
+  <div class="sheet-scrim"></div>
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="pricesSheet-title" tabindex="-1">
+    <div class="sheet-grabber" aria-hidden="true"></div>
+    <header class="sheet-head">
+      <div class="sheet-titles"><h2 class="sheet-title" id="pricesSheet-title">כמה עולה הסל?</h2>
+        <p class="sheet-sub pr-loc" id="pricesLocLine" hidden><svg class="icon icon--sm" aria-hidden="true"><use href="#i-pin"/></svg><span id="pricesLoc"></span><button class="link-btn" id="pricesLocBtn" type="button">שינוי</button></p></div>
+      <button class="sheet-x" type="button" data-sheet-close aria-label="סגירה"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </header>
+    <div class="sheet-body" id="pricesBody" aria-live="polite" aria-busy="false"></div>
+  </section>
+</div>
+
+<!-- prices: location (first use, and "שינוי") -->
+<div class="modal" id="locSheet" data-size="fit" hidden>
+  <div class="sheet-scrim"></div>
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="locSheet-title" tabindex="-1">
+    <div class="sheet-grabber" aria-hidden="true"></div>
+    <header class="sheet-head">
+      <div class="sheet-titles"><h2 class="sheet-title" id="locSheet-title">איפה עושים קניות?</h2><p class="sheet-sub">נשווה מחירים בסניפים שבאזור הזה.</p></div>
+      <button class="sheet-x" type="button" data-sheet-close aria-label="סגירה"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </header>
+    <div class="sheet-body">
+      <button class="loc-opt" id="locGeo" type="button" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-locate"/></svg><span class="loc-opt-label">שימוש במיקום שלי</span><svg class="icon loc-check" aria-hidden="true"><use href="#i-check"/></svg></button>
+      <p class="field-msg" id="locGeoMsg" aria-live="polite"></p>
+      <label class="ob-label loc-label" for="locCity">או עיר</label>
+      <div class="loc-city">
+        <input class="field" id="locCity" type="text" dir="auto" maxlength="40" enterkeyhint="search" autocomplete="off" placeholder="למשל: ירושלים" role="combobox" aria-expanded="false" aria-controls="locCities" aria-autocomplete="list" data-no-drag>
+        <svg class="icon loc-check" id="locCityCheck" aria-hidden="true" hidden><use href="#i-check"/></svg>
+      </div>
+      <div class="sgroup loc-cities" id="locCities" role="listbox" aria-label="ערים" hidden></div>
+      <p class="field-help" id="locCityMsg" aria-live="polite"></p>
+      <p class="sgroup-title" id="locRadiusLabel">מרחק מהמקום</p>
+      <div class="chips" id="locRadius" role="radiogroup" aria-labelledby="locRadiusLabel"></div>
+      <p class="sgroup-title" id="locClubLabel">מועדוני לקוחות (לא חובה)</p>
+      <p class="field-help loc-club-help">מחירי מועדון ייכנסו לחישוב רק ברשתות שמסומנות כאן.</p>
+      <div class="chips" id="locClubs" role="group" aria-labelledby="locClubLabel"></div>
+    </div>
+    <footer class="sheet-foot">
+      <p class="field-msg" id="locSaveMsg" aria-live="polite" hidden></p>
+      <button class="sbtn sbtn-primary" id="locSave" type="button" disabled>שמירה</button>
+    </footer>
+  </section>
+</div>
+
+<!-- prices: product picker (link a list item to a supermarket product) -->
+<div class="modal" id="pickSheet" data-size="large" hidden>
+  <div class="sheet-scrim"></div>
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="pickSheet-title" tabindex="-1">
+    <div class="sheet-grabber" aria-hidden="true"></div>
+    <header class="sheet-head">
+      <div class="sheet-titles"><h2 class="sheet-title" id="pickSheet-title">איזה מוצר בסופר?</h2><p class="sheet-sub" id="pickSub"></p></div>
+      <button class="sheet-x" type="button" data-sheet-close aria-label="סגירה"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </header>
+    <div class="sheet-body">
+      <div class="pk-search"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input class="field" id="pickInput" type="text" dir="auto" maxlength="60" enterkeyhint="search" autocomplete="off" aria-label="חיפוש מוצר בסופר" aria-controls="pickResults" data-no-drag></div>
+      <label class="srow pk-remember" for="pickRemember"><span class="srow-label">לזכור לפעם הבאה<span class="srow-sub" id="pickRememberSub"></span></span><input class="switch" type="checkbox" id="pickRemember" checked></label>
+      <p class="pk-current" id="pickCurrent" hidden></p>
+      <div id="pickResults" aria-live="polite"></div>
+    </div>
+    <footer class="sheet-foot" id="pickFoot" hidden>
+      <button class="sbtn sbtn-secondary" id="pickUnlink" type="button">ביטול התאמה</button>
+    </footer>
+  </section>
+</div>
+
+<!-- text prompt -->
+<div class="modal" id="promptModal" data-size="fit" hidden>
+  <div class="sheet-scrim"></div>
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="promptTitle" tabindex="-1">
+    <div class="sheet-grabber" aria-hidden="true"></div>
+    <header class="sheet-head">
+      <div class="sheet-titles"><h2 class="sheet-title" id="promptTitle"></h2><p class="sheet-sub" id="promptHint" hidden></p></div>
+      <button class="sheet-x" type="button" data-sheet-close aria-label="סגירה"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </header>
+    <div class="sheet-body">
+      <div class="chips" id="promptChips" hidden></div>
+      <label class="ob-label" for="promptInput" id="promptLabel" hidden>או שם משלכם</label>
+      <input class="field" type="text" id="promptInput" maxlength="40" enterkeyhint="done" autocomplete="off" aria-describedby="promptErr">
+      <p class="field-msg" id="promptErr" aria-live="polite"></p>
+    </div>
+    <footer class="sheet-foot is-row">
+      <button class="sbtn sbtn-primary" id="promptOk" type="button">שמירה</button>
+      <button class="sbtn sbtn-secondary" id="promptCancel" type="button">ביטול</button>
+    </footer>
+  </section>
+</div>
+
+<!-- confirm (action sheet) -->
+<div class="modal" id="confirmModal" data-variant="action" data-size="fit" hidden>
+  <div class="sheet-scrim"></div>
+  <section class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmText" tabindex="-1">
+    <div class="sheet-grabber" aria-hidden="true"></div>
+    <header class="sheet-head"><div class="sheet-titles"><h2 class="sheet-title" id="confirmTitle"></h2></div></header>
+    <div class="sheet-body">
+      <p class="confirm-text" id="confirmText"></p>
+      <button class="sbtn sbtn-danger" id="confirmOk" type="button">אישור</button>
+      <button class="sbtn sbtn-secondary" id="confirmCancel" type="button">ביטול</button>
+    </div>
+  </section>
+</div>
+
+<!-- install -->
+<div class="modal" id="installModal" data-size="fit" hidden>
+  <div class="sheet-scrim"></div>
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="installModal-title" tabindex="-1" id="installBox">
+    <div class="sheet-grabber" aria-hidden="true"></div>
+    <header class="sheet-head">
+      <div class="sheet-titles"><h2 class="sheet-title" id="installModal-title">הוספה למסך הבית</h2><p class="sheet-sub">פותחים כמו אפליקציה, בלי דפדפן, וזה עובד גם בלי קליטה בסופר.</p></div>
+      <button class="sheet-x" id="installClose" type="button" data-sheet-close aria-label="סגירה"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </header>
+    <div class="sheet-body"><div id="installStep"></div></div>
+    <footer class="sheet-foot">
+      <button class="sbtn sbtn-secondary" id="installDone" type="button">כבר הוספתי</button>
+    </footer>
+  </section>
+</div>
+
+<!-- merge (blocking) -->
+<div class="modal" id="mergeModal" data-size="large" data-variant="blocking" hidden>
+  <div class="sheet-scrim"></div>
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="mergeModal-title" aria-describedby="mergeSub" tabindex="-1">
+    <div class="sheet-grabber" aria-hidden="true"></div>
+    <header class="sheet-head">
+      <div class="sheet-titles"><h2 class="sheet-title" id="mergeModal-title">מה לעשות עם הרשימה הקודמת?</h2><p class="sheet-sub" id="mergeSub"></p></div>
+    </header>
+    <div class="sheet-body">
+      <div class="mg-tools"><span id="mergeCount"></span><button class="btn btn-plain" id="mergeAll" type="button">בחירת הכול</button></div>
+      <div class="sgroup" id="mergeList" role="group" aria-labelledby="mergeModal-title"></div>
+      <details class="mg-target" id="mergeTarget"><summary><span id="mergeTargetLabel"></span><svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary><ul id="mergeTargetList"></ul></details>
+      <p class="mg-err" id="mergeErr" role="alert" hidden></p>
+    </div>
+    <footer class="sheet-foot">
+      <p class="mg-note">הרשימה הקודמת תימחק אחרי ההעברה.</p>
+      <button class="sbtn sbtn-plain" id="mergeDiscard" type="button">לא להעביר כלום</button>
+      <button class="sbtn sbtn-primary" id="mergeApply" type="button"><span id="mergeApplyLabel">להעביר</span></button>
+    </footer>
+  </section>
+</div>
+
+<!-- blocking alert -->
+<div class="modal" id="alertModal" data-variant="alert" data-size="fit" hidden>
+  <div class="sheet-scrim"></div>
+  <section class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="alertTitle" aria-describedby="alertText" tabindex="-1">
+    <header class="sheet-head"><div class="sheet-titles"><h2 class="sheet-title" id="alertTitle"></h2></div></header>
+    <div class="sheet-body">
+      <p class="sheet-sub" id="alertText" style="margin-block-end:16px"></p>
+      <button class="sbtn sbtn-primary" id="alertOk" type="button"></button>
+    </div>
+  </section>
+</div>
+
+<!-- ============ feedback overlays ============ -->
+<div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+
+<div class="celebrate" id="celebrate" hidden>
+  <button class="cel-card" id="celCard" type="button" aria-label="סגירה">
+    <span class="cel-faces" id="celFaces" aria-hidden="true"></span>
+    <span class="cel-title" id="celebrateTitle">מזל טוב!</span>
+    <span class="cel-msg" id="celebrateMsg"></span>
+    <span class="cel-sub">כל שינוי ברשימה יופיע אצל כולם מיד.</span>
+  </button>
+</div>
+<div class="island" id="island" role="status" hidden></div>
+
+<script src="/js/category-data.js"></script>
+<script src="/js/categories.js"></script>
+<script src="/js/app.js"></script>
+</body>
+</html>

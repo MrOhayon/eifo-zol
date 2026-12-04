@@ -1,0 +1,3 @@
+# Python 3.12. extract.py needs only the standard library.
+il-supermarket-scraper==1.1.3   # scrape.py (module il_supermarket_scarper)
+pytest>=8                       # catalog/tests

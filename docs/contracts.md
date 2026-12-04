@@ -27,6 +27,7 @@ scraper/tests/fixtures/<Chain>/  trimmed real files (structure intact), one Stor
 data/samples/<Chain>/            full real files, gitignored, local only
 ios/project.yml                  XcodeGen spec → EifoZol.xcodeproj generated in CI
 ios/EifoZol/...                  SwiftUI app
+webapp/                          web application: shared shopping-list PWA (Node http+ws, vanilla JS); uses /v1/search, /v1/cities, /v1/chains, /v1/basket, /v1/health through its own server-side proxy
 infra/                           Dockerfiles live next to their service; infra/ has deploy + Windows scheduler scripts
 .github/workflows/               ci-backend.yml, ios.yml
 ```

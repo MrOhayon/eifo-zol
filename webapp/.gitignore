@@ -1,0 +1,10 @@
+node_modules/
+db.json
+*.tmp
+uploads/
+catalog/raw/
+catalog/.venv/
+catalog/out/
+__pycache__/
+.pytest_cache/
+dist/

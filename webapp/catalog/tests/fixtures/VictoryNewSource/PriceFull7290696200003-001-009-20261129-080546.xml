@@ -1,0 +1,122 @@
+<Root>
+  <ChainID>7290696200003</ChainID>
+  <SubChainID>001</SubChainID>
+  <StoreID>009</StoreID>
+  <BikoretNo>0</BikoretNo>
+  <Items>
+    <Item>
+      <PriceUpdateTime>2018-11-01T18:02:15.000</PriceUpdateTime>
+      <ItemCode>14</ItemCode>
+      <LastSaleDateTime>2026-10-05T18:28:42.000</LastSaleDateTime>
+      <ItemType>0</ItemType>
+      <ItemName>נילוס 200 גר</ItemName>
+      <ManufactureName />
+      <ManufactureCountry />
+      <ManufactureItemDescription />
+      <UnitQty />
+      <Quantity />
+      <UnitOfMeasure />
+      <bIsWeighted>0</bIsWeighted>
+      <QtyInPackage>1</QtyInPackage>
+      <ItemPrice>15.6</ItemPrice>
+      <UnitOfMeasurePrice>15.6</UnitOfMeasurePrice>
+      <AllowDiscount>0</AllowDiscount>
+      <ItemStatus />
+    </Item>
+    <Item>
+      <PriceUpdateTime>2018-11-01T18:21:09.000</PriceUpdateTime>
+      <ItemCode>142</ItemCode>
+      <LastSaleDateTime>2026-11-22T16:23:46.000</LastSaleDateTime>
+      <ItemType>0</ItemType>
+      <ItemName>פיתה ידעאי ציון</ItemName>
+      <ManufactureName />
+      <ManufactureCountry />
+      <ManufactureItemDescription />
+      <UnitQty />
+      <Quantity />
+      <UnitOfMeasure />
+      <bIsWeighted>0</bIsWeighted>
+      <QtyInPackage>1</QtyInPackage>
+      <ItemPrice>1.9</ItemPrice>
+      <UnitOfMeasurePrice>1.9</UnitOfMeasurePrice>
+      <AllowDiscount>0</AllowDiscount>
+      <ItemStatus />
+    </Item>
+    <Item>
+      <PriceUpdateTime>2021-12-12T16:36:47.000</PriceUpdateTime>
+      <ItemCode>196</ItemCode>
+      <LastSaleDateTime>2026-10-01T14:14:08.000</LastSaleDateTime>
+      <ItemType>0</ItemType>
+      <ItemName>גודי פטור מעמ</ItemName>
+      <ManufactureName />
+      <ManufactureCountry />
+      <ManufactureItemDescription />
+      <UnitQty />
+      <Quantity />
+      <UnitOfMeasure />
+      <bIsWeighted>0</bIsWeighted>
+      <QtyInPackage>1</QtyInPackage>
+      <ItemPrice>0.01</ItemPrice>
+      <UnitOfMeasurePrice>0.01</UnitOfMeasurePrice>
+      <AllowDiscount>0</AllowDiscount>
+      <ItemStatus />
+    </Item>
+    <Item>
+      <PriceUpdateTime>2026-07-06T10:50:31.000</PriceUpdateTime>
+      <ItemCode>554921</ItemCode>
+      <LastSaleDateTime>2026-09-29T18:05:53.000</LastSaleDateTime>
+      <ItemType>0</ItemType>
+      <ItemName>ריקוטה מעדנייה גד</ItemName>
+      <ManufactureName />
+      <ManufactureCountry />
+      <ManufactureItemDescription />
+      <UnitQty>גרם</UnitQty>
+      <Quantity>1000</Quantity>
+      <UnitOfMeasure>גרם 100</UnitOfMeasure>
+      <bIsWeighted>1</bIsWeighted>
+      <QtyInPackage>1</QtyInPackage>
+      <ItemPrice>68</ItemPrice>
+      <UnitOfMeasurePrice>6.8</UnitOfMeasurePrice>
+      <AllowDiscount>0</AllowDiscount>
+      <ItemStatus />
+    </Item>
+    <Item>
+      <PriceUpdateTime>2024-09-24T21:28:51.000</PriceUpdateTime>
+      <ItemCode>7290016682342</ItemCode>
+      <LastSaleDateTime>2026-11-23T13:16:43.000</LastSaleDateTime>
+      <ItemType>1</ItemType>
+      <ItemName>100% מיץ תפוזים סחוט </ItemName>
+      <ManufactureName />
+      <ManufactureCountry>IL</ManufactureCountry>
+      <ManufactureItemDescription>100% מיץ תפוזים סחוט ולנסיה </ManufactureItemDescription>
+      <UnitQty>ליטר</UnitQty>
+      <Quantity>2</Quantity>
+      <UnitOfMeasure>ליטר 1</UnitOfMeasure>
+      <bIsWeighted>0</bIsWeighted>
+      <QtyInPackage>1</QtyInPackage>
+      <ItemPrice>29.9</ItemPrice>
+      <UnitOfMeasurePrice>14.8</UnitOfMeasurePrice>
+      <AllowDiscount>0</AllowDiscount>
+      <ItemStatus />
+    </Item>
+    <Item>
+      <PriceUpdateTime>2024-12-23T15:14:01.000</PriceUpdateTime>
+      <ItemCode>7394376621451</ItemCode>
+      <LastSaleDateTime>2026-11-27T13:46:13.000</LastSaleDateTime>
+      <ItemType>1</ItemType>
+      <ItemName>אוטלי משקה שיבולת שועל להקצפה</ItemName>
+      <ManufactureName>איי.אם.סי. פליסינגן בי.וי.</ManufactureName>
+      <ManufactureCountry>NL</ManufactureCountry>
+      <ManufactureItemDescription>אוטלי משקה שיבולת שועל בריסטה עברית 1 ל</ManufactureItemDescription>
+      <UnitQty>ליטר</UnitQty>
+      <Quantity>1</Quantity>
+      <UnitOfMeasure>ליטר 1</UnitOfMeasure>
+      <bIsWeighted>0</bIsWeighted>
+      <QtyInPackage>1</QtyInPackage>
+      <ItemPrice>16.9</ItemPrice>
+      <UnitOfMeasurePrice>16.9</UnitOfMeasurePrice>
+      <AllowDiscount>1</AllowDiscount>
+      <ItemStatus />
+    </Item>
+  </Items>
+</Root>

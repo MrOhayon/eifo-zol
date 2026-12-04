@@ -1,0 +1,3919 @@
+[
+ {
+  "text": "מלפפון בייבי יח",
+  "expected": "produce_veg"
+ },
+ {
+  "text": "פטריות שיטאקי חוות ת",
+  "expected": "produce_veg"
+ },
+ {
+  "text": "לימון",
+  "expected": [
+   "produce_veg",
+   "produce_fruit"
+  ],
+  "note": "produce section; veg/fruit split varies"
+ },
+ {
+  "text": "עגבניה מגי",
+  "expected": "produce_veg"
+ },
+ {
+  "text": "פלפל כתום",
+  "expected": "produce_veg"
+ },
+ {
+  "text": "כרוב לבן",
+  "expected": "produce_veg"
+ },
+ {
+  "text": "חסה לאליק כפר טרי",
+  "expected": "produce_veg"
+ },
+ {
+  "text": "שום לבן (סולו) ארוז",
+  "expected": "produce_veg"
+ },
+ {
+  "text": "גזרים צבעוניים",
+  "expected": "produce_veg"
+ },
+ {
+  "text": "חסה ערבית יח מרינה",
+  "expected": "produce_veg"
+ },
+ {
+  "text": "שמיר 25 גרם",
+  "expected": "produce_veg"
+ },
+ {
+  "text": "עגבניות שרי אשכולות",
+  "expected": "produce_veg"
+ },
+ {
+  "text": "פטרוזיליה ארוז",
+  "expected": "produce_veg"
+ },
+ {
+  "text": "פטריות פורטבלה אר",
+  "expected": "produce_veg"
+ },
+ {
+  "text": "חציל",
+  "expected": "produce_veg"
+ },
+ {
+  "text": "גזר דקדק 250 גרם",
+  "expected": "produce_veg"
+ },
+ {
+  "text": "חסה עגולה",
+  "expected": "produce_veg"
+ },
+ {
+  "text": "פטריות שמפניון חסלט",
+  "expected": "produce_veg"
+ },
+ {
+  "text": "תפו\"א אדום ארוז.",
+  "expected": "produce_veg"
+ },
+ {
+  "text": "כרובית חסלט",
+  "expected": "produce_veg"
+ },
+ {
+  "text": "אבוקדו בשל מארז קרפו",
+  "expected": [
+   "produce_veg",
+   "produce_fruit"
+  ],
+  "note": "produce section; veg/fruit split varies"
+ },
+ {
+  "text": "בצל ירוק חסלט",
+  "expected": "produce_veg"
+ },
+ {
+  "text": "כוסברה כשר",
+  "expected": "produce_veg"
+ },
+ {
+  "text": "פלפל ירוק כהה",
+  "expected": "produce_veg"
+ },
+ {
+  "text": "תפוח אדמה לבן ארוז",
+  "expected": "produce_veg",
+  "note": "trap: תפוח אדמה is a vegetable, not fruit"
+ },
+ {
+  "text": "תפוח אדמה גורמה לבן",
+  "expected": "produce_veg",
+  "note": "trap: starts with תפוח"
+ },
+ {
+  "text": "תפוח אדמה כסביה",
+  "expected": "produce_veg",
+  "note": "trap: starts with תפוח"
+ },
+ {
+  "text": "נבטי חמניה רמי לוי",
+  "expected": "produce_veg"
+ },
+ {
+  "text": "נענע מהדרין א. אדמה",
+  "expected": "produce_veg"
+ },
+ {
+  "text": "מנגולד ארוז",
+  "expected": "produce_veg"
+ },
+ {
+  "text": "זוג קלחי תירס 450גר",
+  "expected": "produce_veg",
+  "note": "spec example: corn on the cob → produce"
+ },
+ {
+  "text": "קלחי תירס זוג בוואק",
+  "expected": "produce_veg",
+  "note": "spec example: corn on the cob → produce"
+ },
+ {
+  "text": "עלי בייבי 180 גרם",
+  "expected": "produce_veg",
+  "note": "trap: בייבי leaves, not baby aisle"
+ },
+ {
+  "text": "ארטישוק ירושלמי ארוז מרינה",
+  "expected": "produce_veg"
+ },
+ {
+  "text": "לקט ירקות שורש 350גר חסלט",
+  "expected": "produce_veg"
+ },
+ {
+  "text": "גזר דק חסלט 250 גרם",
+  "expected": "produce_veg"
+ },
+ {
+  "text": "שום קלוף 500 גרם מהד",
+  "expected": "produce_veg"
+ },
+ {
+  "text": "פלפל צילי מארז",
+  "expected": "produce_veg"
+ },
+ {
+  "text": "קיווי ארוז בראשית",
+  "expected": "produce_fruit"
+ },
+ {
+  "text": "תפוח עץ מוזהב 65",
+  "expected": "produce_fruit"
+ },
+ {
+  "text": "אשכולית",
+  "expected": "produce_fruit"
+ },
+ {
+  "text": "פסיפלורה",
+  "expected": "produce_fruit"
+ },
+ {
+  "text": "אבטיח ישראל",
+  "expected": "produce_fruit"
+ },
+ {
+  "text": "מלון מיוחד",
+  "expected": "produce_fruit"
+ },
+ {
+  "text": "שזיף אדום 55",
+  "expected": "produce_fruit"
+ },
+ {
+  "text": "תפוח אדום קטן",
+  "expected": "produce_fruit"
+ },
+ {
+  "text": "אוכמניות ארוז 125 גר",
+  "expected": "produce_fruit"
+ },
+ {
+  "text": "אוכמניות טריות 125גרם",
+  "expected": "produce_fruit"
+ },
+ {
+  "text": "תפוח גאלה אורגני במשקל",
+  "expected": "produce_fruit"
+ },
+ {
+  "text": "אשכולית אדומה",
+  "expected": "produce_fruit"
+ },
+ {
+  "text": "דובדבן אדום ארוז.",
+  "expected": "produce_fruit"
+ },
+ {
+  "text": "תפוז",
+  "expected": "produce_fruit"
+ },
+ {
+  "text": "פומלה אדומה",
+  "expected": "produce_fruit"
+ },
+ {
+  "text": "מלון בוכרי",
+  "expected": "produce_fruit"
+ },
+ {
+  "text": "אגס אנגו ארה\"ב",
+  "expected": "produce_fruit"
+ },
+ {
+  "text": "אפרסק ישראל",
+  "expected": "produce_fruit"
+ },
+ {
+  "text": "רימון",
+  "expected": "produce_fruit"
+ },
+ {
+  "text": "בננה",
+  "expected": "produce_fruit"
+ },
+ {
+  "text": "תפוח עץ חרמון",
+  "expected": "produce_fruit"
+ },
+ {
+  "text": "תפוח עץ פינק קריפס",
+  "expected": "produce_fruit"
+ },
+ {
+  "text": "אגס",
+  "expected": "produce_fruit"
+ },
+ {
+  "text": "פומלה",
+  "expected": "produce_fruit"
+ },
+ {
+  "text": "משמש",
+  "expected": "produce_fruit"
+ },
+ {
+  "text": "תאנים ישראל תפזורת",
+  "expected": "produce_fruit"
+ },
+ {
+  "text": "מארז תאנים טריות - יחידה",
+  "expected": "produce_fruit"
+ },
+ {
+  "text": "ענבים שחורים אדורה",
+  "expected": "produce_fruit"
+ },
+ {
+  "text": "אגוזי מלך קלופים 200 גרם",
+  "expected": "dried_nuts"
+ },
+ {
+  "text": "פקאן * קלוי 150גר בש",
+  "expected": "dried_nuts"
+ },
+ {
+  "text": "פקאן טבעי במשקל תפז",
+  "expected": "dried_nuts"
+ },
+ {
+  "text": "חמוציות ממותקים ומיובשים",
+  "expected": "dried_nuts"
+ },
+ {
+  "text": "קשיו קלוי פרימיום 25",
+  "expected": "dried_nuts"
+ },
+ {
+  "text": "מיקס אגוזים שקדים וחמוציות",
+  "expected": "dried_nuts"
+ },
+ {
+  "text": "פיסטוק ענק 250 גרם",
+  "expected": "dried_nuts"
+ },
+ {
+  "text": "פקאן סיני מסוכר 150",
+  "expected": "dried_nuts"
+ },
+ {
+  "text": "תמר חלאווי 400גרם",
+  "expected": "dried_nuts",
+  "note": "spec example: dates → dried_nuts"
+ },
+ {
+  "text": "תמר מגהול ישראלי 1 ק\"ג",
+  "expected": "dried_nuts",
+  "note": "spec example: dates → dried_nuts"
+ },
+ {
+  "text": "תמר מג'הול זהב 900 ג",
+  "expected": "dried_nuts",
+  "note": "spec example: dates → dried_nuts"
+ },
+ {
+  "text": "תמר מגהול מעולה 400 גרם",
+  "expected": "dried_nuts",
+  "note": "spec example: dates → dried_nuts"
+ },
+ {
+  "text": "תפוח עץ מיובש 160 גר",
+  "expected": "dried_nuts",
+  "note": "trap: dried, not fresh fruit"
+ },
+ {
+  "text": "מנגו *מיובש במרקם רך",
+  "expected": "dried_nuts",
+  "note": "trap: dried, not fresh fruit"
+ },
+ {
+  "text": "קיווי מיובשת",
+  "expected": "dried_nuts",
+  "note": "trap: dried, not fresh fruit"
+ },
+ {
+  "text": "שזיף מגולען היל ויו400גר",
+  "expected": "dried_nuts",
+  "note": "pitted prunes"
+ },
+ {
+  "text": "אננס טבעות מסוכר 160",
+  "expected": "dried_nuts",
+  "note": "candied fruit"
+ },
+ {
+  "text": "משמש מיובש 150גרם בשקית",
+  "expected": "dried_nuts"
+ },
+ {
+  "text": "צימוקים בקופסא 400 ג",
+  "expected": "dried_nuts"
+ },
+ {
+  "text": "צימוקים גמבו שקיל",
+  "expected": "dried_nuts"
+ },
+ {
+  "text": "שקדים טבעיים ענק 200ג",
+  "expected": "dried_nuts"
+ },
+ {
+  "text": "שקדים טבעיים קלופים 200",
+  "expected": "dried_nuts"
+ },
+ {
+  "text": "גרעיני חמניה קלויים 400 גרם",
+  "expected": "dried_nuts"
+ },
+ {
+  "text": "גרעיני חמניה עם מלח",
+  "expected": "dried_nuts"
+ },
+ {
+  "text": "גרעינים שחורים",
+  "expected": "dried_nuts"
+ },
+ {
+  "text": "ששון הקולה גרעין דלעת קלוי",
+  "expected": "dried_nuts"
+ },
+ {
+  "text": "פיסטוק קלוי עם מלח 1",
+  "expected": "dried_nuts"
+ },
+ {
+  "text": "אגוזי מלך טבעי 600גר מחנה יהודה",
+  "expected": "dried_nuts"
+ },
+ {
+  "text": "זרעי פשתן 450 גרם",
+  "expected": "dried_nuts"
+ },
+ {
+  "text": "פיתה כוסמין 99 קל' 8",
+  "expected": "bakery"
+ },
+ {
+  "text": "פיתות כוסמין 10 בשקי",
+  "expected": "bakery"
+ },
+ {
+  "text": "לחם קל כוסמין בתוספת",
+  "expected": "bakery"
+ },
+ {
+  "text": "לחמניית המבורגר 360",
+  "expected": "bakery"
+ },
+ {
+  "text": "לחם צרפתי ללג 500ג גרין",
+  "expected": "bakery"
+ },
+ {
+  "text": "לחם כוסמין",
+  "expected": "bakery"
+ },
+ {
+  "text": "לחם מחמצת כוסמין",
+  "expected": "bakery"
+ },
+ {
+  "text": "לחמניות במארז שישיה",
+  "expected": "bakery"
+ },
+ {
+  "text": "לחם 100% כוסמין 600 גרם",
+  "expected": "bakery"
+ },
+ {
+  "text": "לחם חיטה מלא+כוסמין",
+  "expected": "bakery"
+ },
+ {
+  "text": "לחם שיפון עגול",
+  "expected": "bakery"
+ },
+ {
+  "text": "חלה מתוקה ארוזה 500ג",
+  "expected": "bakery"
+ },
+ {
+  "text": "לחם ירוק מקמח מלא 750 גר",
+  "expected": "bakery"
+ },
+ {
+  "text": "לחם מחמצת שאור דגנית",
+  "expected": "bakery",
+  "note": "trap: contains דגנית"
+ },
+ {
+  "text": "לחמניות המבורגר בסגנון אמריקה",
+  "expected": "bakery",
+  "note": "trap: contains המבורגר"
+ },
+ {
+  "text": "לחם פרוס אחיד 750גר 207",
+  "expected": "bakery"
+ },
+ {
+  "text": "לחם אחיד פרוס 900 גרם",
+  "expected": "bakery"
+ },
+ {
+  "text": "מיני פיתות חבילה 10יח מחנה יהודה",
+  "expected": "bakery"
+ },
+ {
+  "text": "פיתות כוסמין שמינייה 400 גר אנג`ל",
+  "expected": "bakery"
+ },
+ {
+  "text": "10 לחמניות דגנית",
+  "expected": "bakery"
+ },
+ {
+  "text": "לחם 5 דגנים",
+  "expected": "bakery"
+ },
+ {
+  "text": "לחמית חמישה דגנים",
+  "expected": "bakery"
+ },
+ {
+  "text": "עוגת שמרים קינמון 60",
+  "expected": [
+   "bakery",
+   "snacks_sweets"
+  ],
+  "note": "packaged cake: bakery or cakes/cookies aisle"
+ },
+ {
+  "text": "עוגת קרנץ אגוז+קינמון600",
+  "expected": [
+   "bakery",
+   "snacks_sweets"
+  ],
+  "note": "packaged cake: bakery or cakes/cookies aisle"
+ },
+ {
+  "text": "עוגת דבש 400 גר`אגדתא",
+  "expected": [
+   "bakery",
+   "snacks_sweets"
+  ],
+  "note": "packaged cake: bakery or cakes/cookies aisle"
+ },
+ {
+  "text": "עוגת שוקו צ'יפס",
+  "expected": [
+   "bakery",
+   "snacks_sweets"
+  ],
+  "note": "packaged cake: bakery or cakes/cookies aisle"
+ },
+ {
+  "text": "עוגת פס גבינה פירורי",
+  "expected": [
+   "bakery",
+   "snacks_sweets"
+  ],
+  "note": "packaged cake: bakery or cakes/cookies aisle"
+ },
+ {
+  "text": "עלי טורטיה 320 גרם",
+  "expected": "bakery",
+  "note": "tortilla wraps"
+ },
+ {
+  "text": "טורטיה מקמח מלא 450ג",
+  "expected": "bakery",
+  "note": "tortilla wraps (trap: contains קמח)"
+ },
+ {
+  "text": "צנימים טבעי324ג MONRO",
+  "expected": [
+   "bakery",
+   "snacks_sweets"
+  ],
+  "note": "toasts: next to bread or crackers"
+ },
+ {
+  "text": "חומוס מסעדה צבר",
+  "expected": "deli_salads",
+  "note": "spec example: hummus spread → deli"
+ },
+ {
+  "text": "חומוס הבית יכין 400",
+  "expected": "deli_salads",
+  "note": "spec example: hummus spread → deli"
+ },
+ {
+  "text": "חומוס עשיר ב50% טחינה",
+  "expected": "deli_salads",
+  "note": "spec example: hummus spread → deli"
+ },
+ {
+  "text": "צבר חומוס עם טחינה 4",
+  "expected": "deli_salads",
+  "note": "spec example: hummus spread → deli"
+ },
+ {
+  "text": "חומוס גלילי אחלה 600",
+  "expected": "deli_salads",
+  "note": "spec example: hummus spread → deli"
+ },
+ {
+  "text": "סלט איקרה לבנה 300 גר` דלידג",
+  "expected": "deli_salads"
+ },
+ {
+  "text": "סלט גזר ברוטב פיקנטי",
+  "expected": "deli_salads"
+ },
+ {
+  "text": "טחינה זהב מונטה קרלו 250 גר`",
+  "expected": [
+   "deli_salads",
+   "sauces_spices"
+  ],
+  "note": "Montecarlo tub: prepared tahini salad, could be read as raw tahini"
+ },
+ {
+  "text": "סלט טחינה 400 גרם",
+  "expected": "deli_salads",
+  "note": "prepared tahini salad, not raw tahini"
+ },
+ {
+  "text": "צבר חציל על האש 400",
+  "expected": "deli_salads"
+ },
+ {
+  "text": "מעדן חצילים 250 גרם",
+  "expected": "deli_salads"
+ },
+ {
+  "text": "חציל בטחינה",
+  "expected": "deli_salads"
+ },
+ {
+  "text": "צבר סלט מטבוחה חריפה",
+  "expected": "deli_salads"
+ },
+ {
+  "text": "אחלה מטבוחה מרוקאית",
+  "expected": "deli_salads"
+ },
+ {
+  "text": "סלט מטבוחציל 250גר",
+  "expected": "deli_salads"
+ },
+ {
+  "text": "חציל במיונז 125 גרם",
+  "expected": "deli_salads",
+  "note": "trap: חציל is not raw veg here"
+ },
+ {
+  "text": "חציל בנוסח תאילנדי",
+  "expected": "deli_salads",
+  "note": "trap: חציל is not raw veg here"
+ },
+ {
+  "text": "חציל טבעי שרוף על האש סלטי מונטה קרלו",
+  "expected": "deli_salads",
+  "note": "trap: חציל is not raw veg here"
+ },
+ {
+  "text": "סלט ביצים מונטה קרלו 250 גרם",
+  "expected": "deli_salads",
+  "note": "trap: contains ביצים"
+ },
+ {
+  "text": "סלט ביצים 250ג המסעדה",
+  "expected": "deli_salads",
+  "note": "trap: contains ביצים"
+ },
+ {
+  "text": "סלט חצילים על האש במיונז צרפתי מונטה קר",
+  "expected": "deli_salads",
+  "note": "trap: contains מיונז"
+ },
+ {
+  "text": "סלט גזר חי בלימון חריף מונטה קרלו 250 גר",
+  "expected": "deli_salads",
+  "note": "trap: contains גזר"
+ },
+ {
+  "text": "סלט טורקי 400 גרם",
+  "expected": "deli_salads",
+  "note": "trap: טורקי ≠ Turkish coffee"
+ },
+ {
+  "text": "סלט קישואים בטעם כבד",
+  "expected": "deli_salads",
+  "note": "trap: בטעם כבד, not liver"
+ },
+ {
+  "text": "קישוא בטעם כבד סלטי",
+  "expected": "deli_salads",
+  "note": "trap: בטעם כבד, not liver"
+ },
+ {
+  "text": "פסטרמה מעושנת 120 גר",
+  "expected": "deli_salads",
+  "note": "sliced cold cuts"
+ },
+ {
+  "text": "פסטרמה ברביקיו 300 גרם",
+  "expected": "deli_salads",
+  "note": "sliced cold cuts"
+ },
+ {
+  "text": "פסטרמה פרגית 120 גרם",
+  "expected": "deli_salads",
+  "note": "sliced cold cuts (trap: פרגית)"
+ },
+ {
+  "text": "פסטרמה הודו צלויה על לבנים",
+  "expected": "deli_salads",
+  "note": "sliced cold cuts (trap: הודו)"
+ },
+ {
+  "text": "חזה הודו ברביקיו 1%",
+  "expected": "deli_salads",
+  "note": "sliced turkey breast cold cut"
+ },
+ {
+  "text": "נקניק עוף יחיעם 450",
+  "expected": "deli_salads",
+  "note": "cold cut (trap: עוף)"
+ },
+ {
+  "text": "נקניק מעושן איטלקי במשקל",
+  "expected": "deli_salads"
+ },
+ {
+  "text": "סלמי תה 300 גרם יחיע",
+  "expected": "deli_salads",
+  "note": "trap: תה (tea salami), not tea"
+ },
+ {
+  "text": "נקניק סלמי תה פרוס 500 ג",
+  "expected": "deli_salads",
+  "note": "trap: תה (tea salami), not tea"
+ },
+ {
+  "text": "סלמי בציפוי פלפל זוג",
+  "expected": "deli_salads"
+ },
+ {
+  "text": "ממרח טונה סטארקיסט 1",
+  "expected": [
+   "deli_salads",
+   "canned"
+  ],
+  "note": "tuna spread: chilled salad or next to canned tuna"
+ },
+ {
+  "text": "סלט טונה פיקנטי",
+  "expected": [
+   "deli_salads",
+   "canned"
+  ],
+  "note": "tuna salad: chilled salad or next to canned tuna"
+ },
+ {
+  "text": "הרינג מלוח בשמן 320",
+  "expected": [
+   "deli_salads",
+   "fish"
+  ],
+  "note": "chilled herring jar: deli or fish fridge"
+ },
+ {
+  "text": "סלט הרינג עם מיונז 2",
+  "expected": [
+   "deli_salads",
+   "fish"
+  ],
+  "note": "chilled herring jar: deli or fish fridge"
+ },
+ {
+  "text": "פילה דג הרינג בשמן 400 ג",
+  "expected": [
+   "deli_salads",
+   "fish"
+  ],
+  "note": "chilled herring jar: deli or fish fridge"
+ },
+ {
+  "text": "חלב בקרטון 3% שומן 1 ל",
+  "expected": "dairy_eggs"
+ },
+ {
+  "text": "חלב 3% מהדרין שקית 1 ל",
+  "expected": "dairy_eggs"
+ },
+ {
+  "text": "חלב לקפה 800 מל",
+  "expected": "dairy_eggs"
+ },
+ {
+  "text": "חלב עיזים4%שומן 1ל תנובה",
+  "expected": "dairy_eggs"
+ },
+ {
+  "text": "חלב מועשר בסידן וויטמין D 1.3% 1ליטר",
+  "expected": "dairy_eggs",
+  "note": "trap: contains ויטמין"
+ },
+ {
+  "text": "גבינה קממבר שקיל.",
+  "expected": "dairy_eggs"
+ },
+ {
+  "text": "גבינת נפוליאון 16% 225גר",
+  "expected": "dairy_eggs"
+ },
+ {
+  "text": "נפוליאון 25% מוקצף טבעי",
+  "expected": "dairy_eggs",
+  "note": "trap: no \"גבינה\" word"
+ },
+ {
+  "text": "שמנת נפוליאון טבעי 16%",
+  "expected": "dairy_eggs"
+ },
+ {
+  "text": "גבינת לאבנה 5%",
+  "expected": "dairy_eggs"
+ },
+ {
+  "text": "גבינת אדם הולנדית",
+  "expected": "dairy_eggs"
+ },
+ {
+  "text": "סקי גבינה לבנה 5% 250 גר",
+  "expected": "dairy_eggs"
+ },
+ {
+  "text": "גבינה לבנה3% 250ג תנובה",
+  "expected": "dairy_eggs"
+ },
+ {
+  "text": "גבינה צהובה  נעם 9% שקיל.",
+  "expected": "dairy_eggs"
+ },
+ {
+  "text": "עמק פתיתים 28% שומן",
+  "expected": "dairy_eggs",
+  "note": "trap: פתיתים here is shredded cheese, not ptitim pasta"
+ },
+ {
+  "text": "גבינת עמק פרוסה28% 400ג",
+  "expected": "dairy_eggs"
+ },
+ {
+  "text": "פלח גבינת רוקפור",
+  "expected": "dairy_eggs"
+ },
+ {
+  "text": "גבינה בולגרית 5% 250 גר גד",
+  "expected": "dairy_eggs"
+ },
+ {
+  "text": "גבינת פטה כבשים 20% 250 גר גד",
+  "expected": "dairy_eggs"
+ },
+ {
+  "text": "פטה עיזים מעודנת צוריאל",
+  "expected": "dairy_eggs"
+ },
+ {
+  "text": "מוצרלה בייבי פיראוס",
+  "expected": "dairy_eggs",
+  "note": "trap: בייבי, not baby aisle"
+ },
+ {
+  "text": "בייבי מוצרלה",
+  "expected": "dairy_eggs",
+  "note": "trap: בייבי, not baby aisle"
+ },
+ {
+  "text": "גבינת שמנת זיתים 30%",
+  "expected": "dairy_eggs",
+  "note": "trap: contains זיתים"
+ },
+ {
+  "text": "גבינת מיקס מגורדת 30",
+  "expected": "dairy_eggs",
+  "note": "trap: contains מיקס"
+ },
+ {
+  "text": "שמנת לבישול יטבתה 15% שומן",
+  "expected": "dairy_eggs",
+  "note": "spec example: cooking cream → dairy"
+ },
+ {
+  "text": "שמנת לבישול 15% שף ל",
+  "expected": "dairy_eggs",
+  "note": "spec example: cooking cream → dairy"
+ },
+ {
+  "text": "השף הלבן שמנת לבישול",
+  "expected": "dairy_eggs",
+  "note": "spec example: cooking cream → dairy"
+ },
+ {
+  "text": "שמנת מתוקה להקצפה 32%, יטבתה",
+  "expected": "dairy_eggs"
+ },
+ {
+  "text": "שמנת עמידה לקצפת",
+  "expected": "dairy_eggs"
+ },
+ {
+  "text": "ביצים 12 יח בינוני",
+  "expected": "dairy_eggs"
+ },
+ {
+  "text": "ביצים 30יח בינוני M",
+  "expected": "dairy_eggs"
+ },
+ {
+  "text": "ביצים אומגה 3 12 יח",
+  "expected": "dairy_eggs"
+ },
+ {
+  "text": "ביצים אורגניות 18יח",
+  "expected": "dairy_eggs"
+ },
+ {
+  "text": "חמאה 82.5% רושן 200 גר",
+  "expected": "dairy_eggs"
+ },
+ {
+  "text": "חמאה מלוחה 200 גר",
+  "expected": "dairy_eggs"
+ },
+ {
+  "text": "מרגרינה בטעם חמאה200גרם",
+  "expected": "dairy_eggs",
+  "note": "margarine in the dairy fridge"
+ },
+ {
+  "text": "מזולה מרגרינה בטעם טבעי",
+  "expected": "dairy_eggs",
+  "note": "margarine in the dairy fridge"
+ },
+ {
+  "text": "יוגורט GO חלבון 25ג 200ג",
+  "expected": "dairy_eggs",
+  "note": "spec example: protein yogurt → dairy"
+ },
+ {
+  "text": "משקה חלבון GO טבעי",
+  "expected": "dairy_eggs",
+  "note": "spec example: protein drink → dairy"
+ },
+ {
+  "text": "משקה יטבתה פרו וניל",
+  "expected": "dairy_eggs",
+  "note": "protein dairy drink"
+ },
+ {
+  "text": "מולר פרוטאין טופ בוטנים",
+  "expected": "dairy_eggs",
+  "note": "protein dessert (trap: בוטנים)"
+ },
+ {
+  "text": "אקטיביה שיבולת שועל ושזיף",
+  "expected": "dairy_eggs",
+  "note": "yogurt (trap: שזיף, שיבולת שועל)"
+ },
+ {
+  "text": "אקטיביה עם שיבולת שו",
+  "expected": "dairy_eggs",
+  "note": "yogurt (trap: שיבולת שועל)"
+ },
+ {
+  "text": "דנונה בר תות קורנפ.175גר",
+  "expected": "dairy_eggs",
+  "note": "yogurt with cornflakes (trap)"
+ },
+ {
+  "text": "מילקי טופ קורנפלקס",
+  "expected": "dairy_eggs",
+  "note": "dairy dessert (trap: קורנפלקס)"
+ },
+ {
+  "text": "מילקי בטעם וניל 170 מ\"ל",
+  "expected": "dairy_eggs",
+  "note": "trap: וניל"
+ },
+ {
+  "text": "מילקי אקסטרה קצפת 170מ\"ל",
+  "expected": "dairy_eggs",
+  "note": "trap: קצפת"
+ },
+ {
+  "text": "משקה יוגורט יופלה תות מלון",
+  "expected": "dairy_eggs",
+  "note": "trap: תות מלון"
+ },
+ {
+  "text": "יוגורט דנונה אפרסק 3%",
+  "expected": "dairy_eggs",
+  "note": "trap: אפרסק"
+ },
+ {
+  "text": "משקה יופלה אפרסק בננה750",
+  "expected": "dairy_eggs",
+  "note": "trap: אפרסק בננה"
+ },
+ {
+  "text": "מעדן הגולן בטעם וניל",
+  "expected": "dairy_eggs"
+ },
+ {
+  "text": "שוקו עם פקק250 מ\"ל יטבתה",
+  "expected": "dairy_eggs",
+  "note": "chocolate milk"
+ },
+ {
+  "text": "יטבתה שוקו בקבוק 1 ל",
+  "expected": "dairy_eggs",
+  "note": "chocolate milk"
+ },
+ {
+  "text": "משקה חלב וניל תנובה",
+  "expected": "dairy_eggs"
+ },
+ {
+  "text": "מעדן סויה ביו טעם תות200",
+  "expected": "dairy_eggs",
+  "note": "soy dessert in dairy fridge (trap: סויה)"
+ },
+ {
+  "text": "שוקיים עוף טרי פרימ",
+  "expected": "meat"
+ },
+ {
+  "text": "עוף טרי מוכשר תפ",
+  "expected": "meat"
+ },
+ {
+  "text": "קבב ביתי 600 גרם-מעד",
+  "expected": [
+   "frozen",
+   "meat"
+  ],
+  "note": "Maadanot frozen kebab: freezer aisle or meat freezers"
+ },
+ {
+  "text": "אנטריקוט דק דק**.",
+  "expected": "meat"
+ },
+ {
+  "text": "המבורגר 400 גרם נטו",
+  "expected": "meat"
+ },
+ {
+  "text": "חזה עוף חצוי טרי ארו",
+  "expected": "meat"
+ },
+ {
+  "text": "רבע כבש עטרה",
+  "expected": "meat"
+ },
+ {
+  "text": "אנטריקוט עם עצם טרי",
+  "expected": "meat"
+ },
+ {
+  "text": "המבורגר 100% 400 ג'",
+  "expected": "meat"
+ },
+ {
+  "text": "קבב אנגוס עגול 500 ג",
+  "expected": "meat"
+ },
+ {
+  "text": "מחפוד שניצל עוף טרי ארוז",
+  "expected": "meat"
+ },
+ {
+  "text": "המבורגר אנטריקוט 400 גרם",
+  "expected": "meat"
+ },
+ {
+  "text": "סטייק פרגיות עוף טרי",
+  "expected": "meat"
+ },
+ {
+  "text": "שווארמה הודו 500 גרם",
+  "expected": "meat"
+ },
+ {
+  "text": "פילה עוף טרי ארוז שלי לק",
+  "expected": "meat",
+  "note": "trap: פילה ≠ fish"
+ },
+ {
+  "text": "פילה בקר טרי מוכשר",
+  "expected": "meat",
+  "note": "trap: פילה ≠ fish"
+ },
+ {
+  "text": "קבב מזרחי 400 גרם",
+  "expected": "meat"
+ },
+ {
+  "text": "נקניקיות מרגז הקצביה",
+  "expected": [
+   "meat",
+   "deli_salads"
+  ],
+  "note": "sausages: butcher fridge or cold-cuts fridge"
+ },
+ {
+  "text": "נקניקיות וינר 1 קג",
+  "expected": [
+   "meat",
+   "deli_salads"
+  ],
+  "note": "sausages: butcher fridge or cold-cuts fridge"
+ },
+ {
+  "text": "נקניקיות פרימיום ניו יורק זוגלובק 300 גרם",
+  "expected": [
+   "meat",
+   "deli_salads"
+  ],
+  "note": "sausages: butcher fridge or cold-cuts fridge"
+ },
+ {
+  "text": "מיני נקניקיות מרגז מרוקאי 400גר",
+  "expected": [
+   "meat",
+   "deli_salads"
+  ],
+  "note": "sausages: butcher fridge or cold-cuts fridge"
+ },
+ {
+  "text": "נקניקיות ביס 380 גרם",
+  "expected": [
+   "meat",
+   "deli_salads"
+  ],
+  "note": "sausages: butcher fridge or cold-cuts fridge"
+ },
+ {
+  "text": "צלעות כבש עטרה קפוא",
+  "expected": [
+   "frozen",
+   "meat"
+  ],
+  "note": "frozen raw meat: freezer aisle or meat freezers"
+ },
+ {
+  "text": "צלי כתף  מס5 בקר קפוא חלק.",
+  "expected": [
+   "frozen",
+   "meat"
+  ],
+  "note": "frozen raw meat: freezer aisle or meat freezers"
+ },
+ {
+  "text": "סטייק אנטריקוט קפוא",
+  "expected": [
+   "frozen",
+   "meat"
+  ],
+  "note": "frozen raw meat: freezer aisle or meat freezers"
+ },
+ {
+  "text": "עוף קפוא מס 2 מחפוד",
+  "expected": [
+   "frozen",
+   "meat"
+  ],
+  "note": "frozen raw meat: freezer aisle or meat freezers"
+ },
+ {
+  "text": "שוקיים עוף קפוא ארוז שופרא.",
+  "expected": [
+   "frozen",
+   "meat"
+  ],
+  "note": "frozen raw meat: freezer aisle or meat freezers"
+ },
+ {
+  "text": "בשר בקר טחון קפוא500 נתח",
+  "expected": [
+   "frozen",
+   "meat"
+  ],
+  "note": "frozen raw meat: freezer aisle or meat freezers"
+ },
+ {
+  "text": "כבד עוף קפוא עוף עו",
+  "expected": [
+   "frozen",
+   "meat"
+  ],
+  "note": "frozen raw meat: freezer aisle or meat freezers"
+ },
+ {
+  "text": "פילה סלמון מעושן מצונן 200 גרם",
+  "expected": [
+   "fish",
+   "deli_salads"
+  ],
+  "note": "chilled smoked salmon: fish fridge or deli"
+ },
+ {
+  "text": "סלמון מעושן בעישון ק",
+  "expected": [
+   "fish",
+   "deli_salads"
+  ],
+  "note": "chilled smoked salmon: fish fridge or deli"
+ },
+ {
+  "text": "פילה אמנון 5-7 100%",
+  "expected": "fish"
+ },
+ {
+  "text": "פילה מדומה טרי מוכשר",
+  "expected": "meat",
+  "note": "beef cut (trap: פילה ≠ fish)"
+ },
+ {
+  "text": "חצי פילה סלמון ללא ע",
+  "expected": "fish"
+ },
+ {
+  "text": "נתחי פילה סלמון נורבגי מנות.",
+  "expected": "fish"
+ },
+ {
+  "text": "כדורי דג פורל שחור230ג",
+  "expected": "fish"
+ },
+ {
+  "text": "פילה סלמון קפוא",
+  "expected": [
+   "frozen",
+   "fish"
+  ],
+  "note": "frozen fish: freezer aisle or fish freezers"
+ },
+ {
+  "text": "פילה דג סלמון נורווגי קפוא עם עור",
+  "expected": [
+   "frozen",
+   "fish"
+  ],
+  "note": "frozen fish: freezer aisle or fish freezers"
+ },
+ {
+  "text": "פילה אמנון 5-7 קפוא",
+  "expected": [
+   "frozen",
+   "fish"
+  ],
+  "note": "frozen fish: freezer aisle or fish freezers"
+ },
+ {
+  "text": "סטייק דג טונה קפוא",
+  "expected": [
+   "frozen",
+   "fish"
+  ],
+  "note": "frozen fish (trap: טונה ≠ canned)"
+ },
+ {
+  "text": "ביצי דג גרגירים בד\"ץ קפוא.",
+  "expected": [
+   "frozen",
+   "fish"
+  ],
+  "note": "frozen fish roe (trap: ביצי)"
+ },
+ {
+  "text": "אצבעות דג 700 גרם",
+  "expected": "frozen",
+  "note": "breaded frozen fish fingers"
+ },
+ {
+  "text": "אצבעות דג אמנון בציפוי פרורי לחם 600גר",
+  "expected": "frozen",
+  "note": "breaded frozen fish fingers (trap: פרורי לחם)"
+ },
+ {
+  "text": "אפונה קפואה יכין 700",
+  "expected": "frozen"
+ },
+ {
+  "text": "שעועית ירוקה עדינה 600ג",
+  "expected": "frozen"
+ },
+ {
+  "text": "תות שדה קפוא 500 גרם",
+  "expected": "frozen",
+  "note": "trap: fruit, but frozen"
+ },
+ {
+  "text": "אננס קפוא 1 ק\"ג",
+  "expected": "frozen",
+  "note": "trap: fruit, but frozen"
+ },
+ {
+  "text": "דובדבן קפוא 1 ק\"ג",
+  "expected": "frozen",
+  "note": "trap: fruit, but frozen"
+ },
+ {
+  "text": "מנגו חתוך מוקפא 300 גר סנפרוסט",
+  "expected": "frozen",
+  "note": "trap: fruit, but frozen"
+ },
+ {
+  "text": "אוכמניות כחולות קפוא",
+  "expected": "frozen",
+  "note": "trap: fruit, but frozen"
+ },
+ {
+  "text": "מאמא צ'יפס דק קפוא",
+  "expected": "frozen",
+  "note": "trap: צ'יפס = fries, not crisps"
+ },
+ {
+  "text": "גרגירי חומוס קפואים",
+  "expected": "frozen",
+  "note": "trap: chickpeas, but frozen"
+ },
+ {
+  "text": "לקט אפונה וגזר קפואי",
+  "expected": "frozen"
+ },
+ {
+  "text": "אפונה ירוקה מוקפאת 800גר",
+  "expected": "frozen"
+ },
+ {
+  "text": "לקט אפונה תירס וגזר 700ג",
+  "expected": "frozen"
+ },
+ {
+  "text": "לקט ירקות מעורבים 800 גר סנפרוסט",
+  "expected": "frozen"
+ },
+ {
+  "text": "עלי תרד 800 גר סנפרוסט",
+  "expected": "frozen"
+ },
+ {
+  "text": "פטרוזיליה קצוצה מוקפאת80",
+  "expected": "frozen",
+  "note": "trap: herb, but frozen"
+ },
+ {
+  "text": "בזיליקום קצוץ וקפוא 70ג",
+  "expected": "frozen",
+  "note": "trap: herb, but frozen"
+ },
+ {
+  "text": "ארטישוק קפוא 400 ג",
+  "expected": "frozen"
+ },
+ {
+  "text": "תירס קפוא",
+  "expected": "frozen",
+  "note": "trap: corn, but frozen"
+ },
+ {
+  "text": "מעדנות פיצה מרגריטה",
+  "expected": "frozen",
+  "note": "frozen pizza"
+ },
+ {
+  "text": "פיצה עם זיתים מאמאמיה",
+  "expected": "frozen",
+  "note": "frozen pizza (trap: זיתים)"
+ },
+ {
+  "text": "בצק עלים מעדנות 1 ק\"",
+  "expected": "frozen",
+  "note": "frozen puff pastry"
+ },
+ {
+  "text": "בצק עלים מרודד קפוא למאפים מתוקים ומלוחים",
+  "expected": "frozen",
+  "note": "frozen puff pastry"
+ },
+ {
+  "text": "בורקס גבינה ביקרי 800 גר",
+  "expected": "frozen",
+  "note": "frozen burekas"
+ },
+ {
+  "text": "בורקס פטריות 800גר שחף",
+  "expected": "frozen",
+  "note": "frozen burekas (trap: פטריות)"
+ },
+ {
+  "text": "שניצל עוף פרוס במגש[עטרה קפוא]~",
+  "expected": "frozen",
+  "note": "frozen prepared schnitzel"
+ },
+ {
+  "text": "אצבעות שניצל בשומשום 700",
+  "expected": "frozen",
+  "note": "frozen prepared schnitzel"
+ },
+ {
+  "text": "שניצל תירס 1.75 ק\"ג",
+  "expected": "frozen",
+  "note": "frozen veggie schnitzel (trap: תירס)"
+ },
+ {
+  "text": "שניצל תירס טבעול 99",
+  "expected": "frozen",
+  "note": "frozen veggie schnitzel (trap: תירס)"
+ },
+ {
+  "text": "טבעול נאגטס צמחוני עוף",
+  "expected": "frozen",
+  "note": "frozen vegetarian (trap: עוף)"
+ },
+ {
+  "text": "המבורגר צמחוני 580 גרם",
+  "expected": "frozen",
+  "note": "frozen vegetarian burger"
+ },
+ {
+  "text": "כנאפה קפוא",
+  "expected": "frozen"
+ },
+ {
+  "text": "גלידה 5 טעמים שטראוס",
+  "expected": "frozen"
+ },
+ {
+  "text": "גלידת שמנת משובחת MI",
+  "expected": "frozen"
+ },
+ {
+  "text": "שלגון מגנום שוקולד",
+  "expected": "frozen",
+  "note": "trap: שוקולד"
+ },
+ {
+  "text": "גלידל בטעם שוקו פקאן",
+  "expected": "frozen",
+  "note": "trap: פקאן"
+ },
+ {
+  "text": "גלידה בצק עוגיות",
+  "expected": "frozen",
+  "note": "trap: בצק עוגיות"
+ },
+ {
+  "text": "מאגדת גלידל פרי אננס 8יח",
+  "expected": "frozen",
+  "note": "trap: אננס"
+ },
+ {
+  "text": "פריגת תפוזים מרוכז קפוא",
+  "expected": "frozen",
+  "note": "frozen juice concentrate"
+ },
+ {
+  "text": "קוסקוס מרוקאי בינוני",
+  "expected": "dry_goods"
+ },
+ {
+  "text": "פסטה קרניים להפרלה 4",
+  "expected": "dry_goods"
+ },
+ {
+  "text": "פנה 500 גרם - קרפור",
+  "expected": "dry_goods"
+ },
+ {
+  "text": "אורז לסושי 1 ק\"ג",
+  "expected": "dry_goods"
+ },
+ {
+  "text": "אטריות ביצים 300 ג'",
+  "expected": "dry_goods",
+  "note": "trap: ביצים"
+ },
+ {
+  "text": "פסטה פוזילי אורגני 5",
+  "expected": "dry_goods"
+ },
+ {
+  "text": "אטריות שעועית 250 גרם",
+  "expected": "dry_goods",
+  "note": "glass noodles (trap: שעועית)"
+ },
+ {
+  "text": "אטריות ראמן אורז מלא",
+  "expected": "dry_goods"
+ },
+ {
+  "text": "אטריות דקות אסם 400",
+  "expected": "dry_goods"
+ },
+ {
+  "text": "פסטה פרפלה 500 גרם",
+  "expected": "dry_goods"
+ },
+ {
+  "text": "ברילה ספגטי מס 1 קפליני 500 ג'",
+  "expected": "dry_goods"
+ },
+ {
+  "text": "דפי אורז מרובעים 440",
+  "expected": "dry_goods"
+ },
+ {
+  "text": "פול גדול 750ג",
+  "expected": "dry_goods",
+  "note": "dry fava beans"
+ },
+ {
+  "text": "אורז ריזוטו 500 גרם",
+  "expected": "dry_goods"
+ },
+ {
+  "text": "ספגטיני מס' 3 500 גרם",
+  "expected": "dry_goods"
+ },
+ {
+  "text": "ספגטי מלא אורגני גרין500",
+  "expected": "dry_goods"
+ },
+ {
+  "text": "אורז עגול 1 ק\"ג",
+  "expected": "dry_goods"
+ },
+ {
+  "text": "סוגת אורז בסמטי 1 ק\"",
+  "expected": "dry_goods"
+ },
+ {
+  "text": "אורז בסגנון בסמטי הימליה 1ק\"ג",
+  "expected": "dry_goods",
+  "note": "trap: הימליה (salt brand)"
+ },
+ {
+  "text": "פסטה מקרוני 7 500 גרם",
+  "expected": "dry_goods"
+ },
+ {
+  "text": "פסטה לינגוויני 500 גרם",
+  "expected": "dry_goods"
+ },
+ {
+  "text": "פתיתים אפויים כוכבים",
+  "expected": "dry_goods",
+  "note": "ptitim"
+ },
+ {
+  "text": "קוסקוס ישראלי בשקית",
+  "expected": "dry_goods"
+ },
+ {
+  "text": "פולי סויה שלמים1ק ירוקים",
+  "expected": "dry_goods",
+  "note": "dry soybeans"
+ },
+ {
+  "text": "מנה חמה נודלס פיקנטי 70ג",
+  "expected": "dry_goods",
+  "note": "instant noodle cup"
+ },
+ {
+  "text": "מנה חמה נודלס בטעם עוף71",
+  "expected": "dry_goods",
+  "note": "instant noodle cup (trap: עוף)"
+ },
+ {
+  "text": "נודלס חלבון בטעם בקר120ג",
+  "expected": "dry_goods",
+  "note": "instant noodles (trap: בקר)"
+ },
+ {
+  "text": "פסטה פטוצ'יני קונגאק270ג",
+  "expected": "dry_goods"
+ },
+ {
+  "text": "אסם נודלס אטריות אור",
+  "expected": "dry_goods"
+ },
+ {
+  "text": "פריכונים מאורז מלא ל",
+  "expected": "snacks_sweets",
+  "note": "rice-cake snack (trap: אורז)"
+ },
+ {
+  "text": "פטריות שמפיניון 300 גרם",
+  "expected": "canned",
+  "note": "canned mushrooms"
+ },
+ {
+  "text": "פטריות חתוכות400 ויליפוד",
+  "expected": "canned",
+  "note": "canned mushrooms"
+ },
+ {
+  "text": "פטריות שמפניון שלמות ויליגר (400 גרם)",
+  "expected": "canned",
+  "note": "canned mushrooms"
+ },
+ {
+  "text": "פטריות חתוך 400גרם 8\"",
+  "expected": "canned",
+  "note": "canned mushrooms"
+ },
+ {
+  "text": "תירס מתוק יכין 200*3 ג' 6OZ",
+  "expected": "canned",
+  "note": "spec example: canned corn"
+ },
+ {
+  "text": "תירס קראנצ'י מתוק",
+  "expected": "canned",
+  "note": "spec example: canned corn"
+ },
+ {
+  "text": "גרעיני תירס ללא תוספ",
+  "expected": "canned",
+  "note": "spec example: canned corn"
+ },
+ {
+  "text": "שלישיית גרעיני תירס",
+  "expected": "canned",
+  "note": "spec example: canned corn"
+ },
+ {
+  "text": "גרגרי חומוס 380ג בקופסה",
+  "expected": "canned",
+  "note": "chickpeas in a can"
+ },
+ {
+  "text": "גרגרי חומוס במי מלח",
+  "expected": "canned",
+  "note": "chickpeas in brine (can)"
+ },
+ {
+  "text": "גרגירי חומוס במי מלח800ג",
+  "expected": "canned",
+  "note": "chickpeas in brine (can)"
+ },
+ {
+  "text": "שעועית אדומה ברוטב ע",
+  "expected": "canned"
+ },
+ {
+  "text": "שעועית לבנה רוטב עגב",
+  "expected": "canned"
+ },
+ {
+  "text": "אפונה ירוקה 380ג בקופסה",
+  "expected": "canned"
+ },
+ {
+  "text": "אננס פרוס 850 גרם",
+  "expected": "canned",
+  "note": "canned pineapple"
+ },
+ {
+  "text": "ליפתן חצאי משמש 850",
+  "expected": "canned",
+  "note": "canned fruit"
+ },
+ {
+  "text": "דובדבנים בסירופ 680",
+  "expected": "canned",
+  "note": "canned fruit (trap: סירופ)"
+ },
+ {
+  "text": "לבבות דקל שלם 400 גר",
+  "expected": "canned"
+ },
+ {
+  "text": "לבבות דקל פרוסים 400",
+  "expected": "canned"
+ },
+ {
+  "text": "חלב קוקוס 500 מ\"ל",
+  "expected": "canned",
+  "note": "spec example: coconut milk → canned"
+ },
+ {
+  "text": "חלב קוקוס AROY-D 250",
+  "expected": "canned",
+  "note": "spec example: coconut milk → canned"
+ },
+ {
+  "text": "חלב קוקוס אורגני 330",
+  "expected": "canned",
+  "note": "spec example: coconut milk → canned"
+ },
+ {
+  "text": "טונה בשמן סוריניה 3*80",
+  "expected": "canned",
+  "note": "spec example: tuna → canned"
+ },
+ {
+  "text": "נתחי טונה בהירה במים",
+  "expected": "canned",
+  "note": "spec example: tuna → canned"
+ },
+ {
+  "text": "טונה בשמן צמחי שלישי",
+  "expected": "canned",
+  "note": "spec example: tuna → canned"
+ },
+ {
+  "text": "טונה בשמן זית",
+  "expected": "canned",
+  "note": "spec example: tuna → canned (trap: שמן זית)"
+ },
+ {
+  "text": "פילה טונה בשמן קנולה",
+  "expected": "canned",
+  "note": "spec example: tuna → canned (trap: פילה, שמן קנולה)"
+ },
+ {
+  "text": "רביעיית טונה בשמן זי",
+  "expected": "canned",
+  "note": "spec example: tuna → canned"
+ },
+ {
+  "text": "סרדינים בשמן חמניות 125גר",
+  "expected": "canned"
+ },
+ {
+  "text": "פילה אנשובי אמיתי ארוך",
+  "expected": "canned",
+  "note": "anchovies in a tin"
+ },
+ {
+  "text": "מיקס טונה סטארקיסט עם שעועית וירקות",
+  "expected": "canned"
+ },
+ {
+  "text": "זיתים ירוקים שלמים גדולים 560 גר בית השי",
+  "expected": "canned",
+  "note": "olives in a can"
+ },
+ {
+  "text": "קוקטייל זיתים ללא גלעין 560 גר בית השיטה",
+  "expected": "canned",
+  "note": "olives in a can"
+ },
+ {
+  "text": "זיתים מבוקעים 560 גר",
+  "expected": "canned",
+  "note": "olives in a can"
+ },
+ {
+  "text": "חרוזית קלמטה זיתים שחורים 560 גר בית השי",
+  "expected": "canned",
+  "note": "olives in a can"
+ },
+ {
+  "text": "מלפפון בחומץ 7-9 מוטולה",
+  "expected": "canned",
+  "note": "pickles (jar/can)"
+ },
+ {
+  "text": "מלפפונים במלח 13-17 560",
+  "expected": "canned",
+  "note": "pickles (jar/can)"
+ },
+ {
+  "text": "מלפפון במלח בלאדי 13-17 560 גר בית השיטה",
+  "expected": "canned",
+  "note": "pickles (trap: מלפפון)"
+ },
+ {
+  "text": "מלפפון בחומץ קטנים מ",
+  "expected": "canned",
+  "note": "pickles (trap: מלפפון)"
+ },
+ {
+  "text": "שום צעיר כבוש בחומץ",
+  "expected": "canned",
+  "note": "pickled garlic jar (trap: שום)"
+ },
+ {
+  "text": "פלפל אדום קלוי650ג סרה",
+  "expected": "canned",
+  "note": "roasted pepper jar (trap: פלפל אדום)"
+ },
+ {
+  "text": "עגבניות מרוסקות עם שום",
+  "expected": "canned",
+  "note": "crushed tomatoes (trap: עגבניות)"
+ },
+ {
+  "text": "עגבניות חתוכות דק בל",
+  "expected": "canned",
+  "note": "diced tomatoes (trap: עגבניות)"
+ },
+ {
+  "text": "רסק עגבניות 400 גרם מחנה יהודה",
+  "expected": "canned",
+  "note": "tomato paste"
+ },
+ {
+  "text": "מחית עגבניות פסאטה 690 גר`מאסטר שף",
+  "expected": "canned",
+  "note": "passata"
+ },
+ {
+  "text": "פאסאטה מחית עגבניות",
+  "expected": "canned",
+  "note": "passata"
+ },
+ {
+  "text": "תמר כבוש ללא חרצנים",
+  "expected": [
+   "dried_nuts",
+   "baking"
+  ],
+  "note": "pressed date paste: dates shelf or baking"
+ },
+ {
+  "text": "קמח חיטה לבן מנופה",
+  "expected": "baking"
+ },
+ {
+  "text": "קמח לבן 1 ק\"ג",
+  "expected": "baking"
+ },
+ {
+  "text": "קמח חיטה מלא 100%",
+  "expected": "baking"
+ },
+ {
+  "text": "קמח נפלאות חיטה לבן",
+  "expected": "baking"
+ },
+ {
+  "text": "קמח שקדים ללא גלוטן",
+  "expected": "baking",
+  "note": "trap: שקדים"
+ },
+ {
+  "text": "קמח שיבולת שועל 400",
+  "expected": "baking",
+  "note": "trap: שיבולת שועל"
+ },
+ {
+  "text": "קמח תופח סוגת 1 ק\"ג",
+  "expected": "baking"
+ },
+ {
+  "text": "קמח טיפו התפחה ארוכה פיצה 1קג מולינו",
+  "expected": "baking",
+  "note": "trap: פיצה"
+ },
+ {
+  "text": "קמח מצה מיה 200 גרם",
+  "expected": "baking"
+ },
+ {
+  "text": "קמח תירס פולנטה 1 ק\"",
+  "expected": "baking",
+  "note": "trap: תירס"
+ },
+ {
+  "text": "סוכר לבן 1 ק\"ג",
+  "expected": "baking"
+ },
+ {
+  "text": "סוכר לבן בצנצנת 1ק\"ג",
+  "expected": "baking"
+ },
+ {
+  "text": "סוכר חום אורגני השדה",
+  "expected": "baking"
+ },
+ {
+  "text": ".אבקת סוכר 100 גר. ב",
+  "expected": "baking"
+ },
+ {
+  "text": "שמרים יבשים",
+  "expected": "baking"
+ },
+ {
+  "text": "שמרים יבשים אינסטנט לאפיה",
+  "expected": "baking"
+ },
+ {
+  "text": "שמרית שמרים טריים לא",
+  "expected": "baking"
+ },
+ {
+  "text": "קורנפלור 500 גרם",
+  "expected": "baking"
+ },
+ {
+  "text": "מימונס קורנפלור 200",
+  "expected": "baking",
+  "note": "trap: no \"קמח\" word"
+ },
+ {
+  "text": "תמצית וניל טהורה 29 מל",
+  "expected": "baking"
+ },
+ {
+  "text": "תמצית בטעם רום 50גר",
+  "expected": "baking"
+ },
+ {
+  "text": "סודה לשתייה 100 גרם",
+  "expected": "baking",
+  "note": "baking soda (trap: סודה, לשתייה)"
+ },
+ {
+  "text": "שוקולד לאפייה",
+  "expected": "baking",
+  "note": "spec example: baking chocolate"
+ },
+ {
+  "text": "שוקולדציפס לאפייה 150 גר אופנהיימר",
+  "expected": "baking",
+  "note": "spec example: chocolate chips → baking"
+ },
+ {
+  "text": "נטיפי שוקולד מריר לאפייה 340גר הרשי",
+  "expected": "baking",
+  "note": "spec example: baking chocolate"
+ },
+ {
+  "text": "עדשי שוקולד לאפייה",
+  "expected": "baking",
+  "note": "spec example: baking chocolate"
+ },
+ {
+  "text": "פירורי לחם 250ג",
+  "expected": "baking",
+  "note": "spec example: breadcrumbs → baking"
+ },
+ {
+  "text": "פירורי לחם מוזהב 800 גר`",
+  "expected": "baking",
+  "note": "spec example: breadcrumbs → baking"
+ },
+ {
+  "text": "פירורית פירורי לחם ז",
+  "expected": "baking",
+  "note": "spec example: breadcrumbs → baking"
+ },
+ {
+  "text": "ציפוי פז טחון דק לא מתובל",
+  "expected": "baking",
+  "note": "coating crumbs"
+ },
+ {
+  "text": "ציפוי לשניצל בטעם פיקנטי",
+  "expected": "baking",
+  "note": "coating crumbs (trap: שניצל)"
+ },
+ {
+  "text": "תערובת להכנת עוגת בר",
+  "expected": "baking",
+  "note": "cake mix"
+ },
+ {
+  "text": "תערובת לעוגת שוקולד ללא גלוטן 320 גרם אסם",
+  "expected": "baking",
+  "note": "cake mix"
+ },
+ {
+  "text": "אינסטנט פודינג וניל 50גר",
+  "expected": "baking",
+  "note": "pudding powder"
+ },
+ {
+  "text": "פודינג קרם ברולה 75 ג אסם.",
+  "expected": "baking",
+  "note": "pudding powder (trap: קרם)"
+ },
+ {
+  "text": "ג'לי פטל 85 גרם אסם",
+  "expected": "baking",
+  "note": "jelly powder"
+ },
+ {
+  "text": "שקדים טבעיים טחונים לאפיה ובישול",
+  "expected": "baking",
+  "note": "ground almonds for baking"
+ },
+ {
+  "text": "אגוזי מלך טחונים 250 גרם",
+  "expected": [
+   "baking",
+   "dried_nuts"
+  ],
+  "note": "ground nuts: baking shelf or nuts"
+ },
+ {
+  "text": "קצפת צמחית",
+  "expected": "dairy_eggs",
+  "note": "non-dairy whip (fridge) (trap: צמחית)"
+ },
+ {
+  "text": "ריצ קצפת מתוקה מוכנה",
+  "expected": "dairy_eggs"
+ },
+ {
+  "text": "שמן חמניות מזוכך",
+  "expected": "sauces_spices"
+ },
+ {
+  "text": "שמן קנולה מזוכך 1 ליטר",
+  "expected": "sauces_spices"
+ },
+ {
+  "text": "שמן קנולה פלוס אומגה3 1ל",
+  "expected": "sauces_spices",
+  "note": "trap: אומגה"
+ },
+ {
+  "text": "שמן זית כתית מעולה ט",
+  "expected": "sauces_spices"
+ },
+ {
+  "text": "תרסיס שמן זית 150 מ\"ל",
+  "expected": "sauces_spices"
+ },
+ {
+  "text": "פפריקה מתוקה",
+  "expected": "sauces_spices"
+ },
+ {
+  "text": "פפריקה חריפה שקית 80",
+  "expected": "sauces_spices"
+ },
+ {
+  "text": "חומץ בלסמי ג`קובזי 250 מ\"ל",
+  "expected": "sauces_spices"
+ },
+ {
+  "text": "חומץ 5% 1 ליטר אסם",
+  "expected": "sauces_spices"
+ },
+ {
+  "text": "חומץ תפוחים צלול לא",
+  "expected": "sauces_spices",
+  "note": "trap: תפוחים"
+ },
+ {
+  "text": "רוטב פלפל ירוק טבסקו",
+  "expected": "sauces_spices",
+  "note": "trap: פלפל ירוק"
+ },
+ {
+  "text": "רוטב סויה פרימיום יא",
+  "expected": "sauces_spices"
+ },
+ {
+  "text": "רוטב סויה בסגנון סיני",
+  "expected": "sauces_spices"
+ },
+ {
+  "text": "חרדל דיזון ריין 350 גרם",
+  "expected": "sauces_spices"
+ },
+ {
+  "text": "מלח ים מטחנה",
+  "expected": "sauces_spices"
+ },
+ {
+  "text": "מלח הימליה דק",
+  "expected": "sauces_spices"
+ },
+ {
+  "text": "מלח שולחן 1 ק\"ג סלי",
+  "expected": "sauces_spices"
+ },
+ {
+  "text": "מלח עדין 1 ק\"ג צנצנת הארץ",
+  "expected": "sauces_spices",
+  "note": "trap: צנצנת"
+ },
+ {
+  "text": "רוטב שום לסלט 290 גרם",
+  "expected": "sauces_spices",
+  "note": "trap: שום"
+ },
+ {
+  "text": "רוטב לסלט קיסר 295 ג",
+  "expected": "sauces_spices"
+ },
+ {
+  "text": "כמון שלם",
+  "expected": "sauces_spices"
+ },
+ {
+  "text": "אורגנו בשקית 20 גרם",
+  "expected": "sauces_spices"
+ },
+ {
+  "text": "תבלין מימון זעתר ושו",
+  "expected": "sauces_spices"
+ },
+ {
+  "text": "תבלין קינמון טחון תב",
+  "expected": "sauces_spices"
+ },
+ {
+  "text": "פלפל שחור טחון בשקית100ג",
+  "expected": "sauces_spices",
+  "note": "trap: שחור (not black coffee)"
+ },
+ {
+  "text": "תבלין לדג תבליני מימ",
+  "expected": "sauces_spices",
+  "note": "trap: לדג"
+ },
+ {
+  "text": "תבלין חוויאג' למרק 1",
+  "expected": "sauces_spices"
+ },
+ {
+  "text": "טחינה גולמית אל ארז 500ג",
+  "expected": "sauces_spices",
+  "note": "spec example: raw tahini → sauces"
+ },
+ {
+  "text": "טחינה גולמית 500ג נריה",
+  "expected": "sauces_spices",
+  "note": "spec example: raw tahini → sauces"
+ },
+ {
+  "text": "טחינה גולמית 500 גרם",
+  "expected": "sauces_spices",
+  "note": "spec example: raw tahini → sauces"
+ },
+ {
+  "text": "אסם קטשופ פחות סוכר",
+  "expected": "sauces_spices",
+  "note": "trap: סוכר"
+ },
+ {
+  "text": "קטשופ חריף 750 גרם אסם",
+  "expected": "sauces_spices"
+ },
+ {
+  "text": "מיונז הלמנס אמיתי לח",
+  "expected": "sauces_spices"
+ },
+ {
+  "text": "רוטב דגים 300 מ\"ל",
+  "expected": "sauces_spices",
+  "note": "trap: דגים"
+ },
+ {
+  "text": "רוטב טבסקו 60 מ\"ל",
+  "expected": "sauces_spices"
+ },
+ {
+  "text": "אבקת מרק טעם עוף 400",
+  "expected": "sauces_spices",
+  "note": "soup powder (trap: עוף)"
+ },
+ {
+  "text": "אבקת מרק ירקות דגש 4",
+  "expected": "sauces_spices",
+  "note": "soup powder (trap: ירקות)"
+ },
+ {
+  "text": "רוטב לפסטה נפוליטנה",
+  "expected": [
+   "sauces_spices",
+   "dry_goods"
+  ],
+  "note": "pasta sauce jar: sauces or next to pasta"
+ },
+ {
+  "text": "ברילה רוטב נפולטנה 400 גרם",
+  "expected": [
+   "sauces_spices",
+   "dry_goods"
+  ],
+  "note": "pasta sauce jar: sauces or next to pasta"
+ },
+ {
+  "text": "מיץ לימון משומר יכין",
+  "expected": "sauces_spices",
+  "note": "bottled lemon juice (trap: מיץ, לימון)"
+ },
+ {
+  "text": "מיץ לימון 200 מ\"ל",
+  "expected": "sauces_spices",
+  "note": "bottled lemon juice (trap: מיץ, לימון)"
+ },
+ {
+  "text": "חמאת בוטנים 1 ק\"ג",
+  "expected": "breakfast_spreads",
+  "note": "spec example: peanut butter → spreads"
+ },
+ {
+  "text": "חמאת בוטנים טבעית",
+  "expected": "breakfast_spreads",
+  "note": "spec example: peanut butter → spreads"
+ },
+ {
+  "text": "סקיפי חמאת בוטנים ללתס 454 גר`",
+  "expected": "breakfast_spreads",
+  "note": "spec example: peanut butter → spreads"
+ },
+ {
+  "text": "חמאת קשיו 300 גרם",
+  "expected": "breakfast_spreads",
+  "note": "nut butter (trap: חמאת, קשיו)"
+ },
+ {
+  "text": "דגני בוקר פיטנס שקדים ודבש 355 גרם",
+  "expected": "breakfast_spreads"
+ },
+ {
+  "text": "375דגני בוקר פרותCereal+",
+  "expected": "breakfast_spreads"
+ },
+ {
+  "text": "דגני בוקר סטיטץ 450 גרם",
+  "expected": "breakfast_spreads"
+ },
+ {
+  "text": "דגני בוקר שוקולד 375",
+  "expected": "breakfast_spreads",
+  "note": "trap: שוקולד"
+ },
+ {
+  "text": "פיטנס דגני בוקר מחיט",
+  "expected": "breakfast_spreads"
+ },
+ {
+  "text": "דגני וופל קריספ פוסט",
+  "expected": "breakfast_spreads",
+  "note": "trap: וופל"
+ },
+ {
+  "text": "דגני חיטה ספיידרמן",
+  "expected": "breakfast_spreads"
+ },
+ {
+  "text": "קורנפלקס דבש 448 גרם",
+  "expected": "breakfast_spreads"
+ },
+ {
+  "text": "קורנפלקס אלופים תלמה",
+  "expected": "breakfast_spreads"
+ },
+ {
+  "text": "קורנפלקס פיטנס 500גר",
+  "expected": "breakfast_spreads"
+ },
+ {
+  "text": "דגני דליפקאן 400ג תלמה",
+  "expected": "breakfast_spreads"
+ },
+ {
+  "text": "גרנולה בריא מהטבע בט",
+  "expected": "breakfast_spreads"
+ },
+ {
+  "text": "גרנולה אגוזים ושקדים",
+  "expected": "breakfast_spreads",
+  "note": "trap: אגוזים ושקדים"
+ },
+ {
+  "text": "פיטנס גרנולה חמוציות",
+  "expected": "breakfast_spreads",
+  "note": "trap: חמוציות"
+ },
+ {
+  "text": "גרנולה עם צימוקים אג",
+  "expected": "breakfast_spreads",
+  "note": "trap: צימוקים"
+ },
+ {
+  "text": "שיבולת שועל דקה",
+  "expected": "breakfast_spreads",
+  "note": "oats (cereal shelf)"
+ },
+ {
+  "text": "בלגה ממרח אגוזי לוז פרווה 350 גר כשלפ א",
+  "expected": "breakfast_spreads"
+ },
+ {
+  "text": "נוטלה ממרח אגוזי לוז עם קקאו 200 גרם",
+  "expected": "breakfast_spreads",
+  "note": "trap: קקאו"
+ },
+ {
+  "text": "ממרח השחר פרווה 1 ק\"",
+  "expected": "breakfast_spreads"
+ },
+ {
+  "text": "ממרח חלווה ופיסטוק 3",
+  "expected": "breakfast_spreads",
+  "note": "trap: פיסטוק"
+ },
+ {
+  "text": "קונפיטורה פירות יער",
+  "expected": "breakfast_spreads"
+ },
+ {
+  "text": "קונפיטורה תות 340 גרם",
+  "expected": "breakfast_spreads"
+ },
+ {
+  "text": "ריבת משמש 370גר",
+  "expected": "breakfast_spreads",
+  "note": "trap: משמש"
+ },
+ {
+  "text": "דבש 1 ק\"ג אורוגוואי",
+  "expected": "breakfast_spreads"
+ },
+ {
+  "text": "דבש 10% תוספת 385 גרם יד מרדכי",
+  "expected": "breakfast_spreads"
+ },
+ {
+  "text": "סילאן טבעי לחיץ שקדיה 400 גר'",
+  "expected": "breakfast_spreads"
+ },
+ {
+  "text": "סילאן 100% תמרים טבע",
+  "expected": "breakfast_spreads",
+  "note": "trap: תמרים (date syrup, not dates)"
+ },
+ {
+  "text": "ממרח תמרים 450ג קליית גת",
+  "expected": "breakfast_spreads",
+  "note": "trap: תמרים (date spread)"
+ },
+ {
+  "text": "חלווה וניל 300 גרם",
+  "expected": "breakfast_spreads",
+  "note": "halva"
+ },
+ {
+  "text": "חלבה 400גר ללא סוכר",
+  "expected": "breakfast_spreads",
+  "note": "halva"
+ },
+ {
+  "text": "ריבת חלב בצנצנת450קומידה",
+  "expected": "breakfast_spreads",
+  "note": "dulce de leche (trap: חלב, צנצנת)"
+ },
+ {
+  "text": "חטיף דגנים תמרים וקינמון",
+  "expected": [
+   "breakfast_spreads",
+   "snacks_sweets"
+  ],
+  "note": "cereal bar: next to cereal or snacks"
+ },
+ {
+  "text": "פיטנס חטיף דגנים שקדים ודבש",
+  "expected": [
+   "breakfast_spreads",
+   "snacks_sweets"
+  ],
+  "note": "cereal bar: next to cereal or snacks"
+ },
+ {
+  "text": "חטיף דגנים סלים דליס שוקולד מריר",
+  "expected": [
+   "breakfast_spreads",
+   "snacks_sweets"
+  ],
+  "note": "cereal bar (trap: דג, שוקולד מריר)"
+ },
+ {
+  "text": "חטיף צ'יפס אסם בטעם ברביקיו",
+  "expected": "snacks_sweets"
+ },
+ {
+  "text": "עדשים M&M שוקולד 150 גרם",
+  "expected": "snacks_sweets",
+  "note": "trap: עדשים"
+ },
+ {
+  "text": "פריכיות תירס בטעם עג",
+  "expected": "snacks_sweets"
+ },
+ {
+  "text": "סקיטלס פירות בקבוקון",
+  "expected": "snacks_sweets",
+  "note": "trap: פירות"
+ },
+ {
+  "text": "יולו שוקולד חלב מעולה123",
+  "expected": "snacks_sweets",
+  "note": "trap: חלב"
+ },
+ {
+  "text": "שוקולד חלב מעולה",
+  "expected": "snacks_sweets",
+  "note": "spec example: chocolate bar → snacks"
+ },
+ {
+  "text": "שוקולד מריר",
+  "expected": "snacks_sweets",
+  "note": "plain chocolate bar (not baking)"
+ },
+ {
+  "text": "טבלת שוקולד מריר פרר",
+  "expected": "snacks_sweets"
+ },
+ {
+  "text": "רביעיית שוקולד מריר",
+  "expected": "snacks_sweets"
+ },
+ {
+  "text": "שוקולד מריר 90% מוצק",
+  "expected": "snacks_sweets",
+  "note": "chocolate bar, no baking wording"
+ },
+ {
+  "text": "מילקה שוקולד לבן 90 גרם",
+  "expected": "snacks_sweets"
+ },
+ {
+  "text": "קינדר שוקולד מקסי",
+  "expected": "snacks_sweets"
+ },
+ {
+  "text": "תפוצ'יפס בטעם טבעי 5",
+  "expected": "snacks_sweets"
+ },
+ {
+  "text": "במבה מיקס 60 גרם",
+  "expected": "snacks_sweets"
+ },
+ {
+  "text": "במבה יום הולדת 25ג בד\"צ",
+  "expected": "snacks_sweets"
+ },
+ {
+  "text": "חטיף במבה מתוקה",
+  "expected": "snacks_sweets"
+ },
+ {
+  "text": "חטיף ביסלי בטעם גריל מארז",
+  "expected": "snacks_sweets"
+ },
+ {
+  "text": "ביסלי ברביקיו מארז ע",
+  "expected": "snacks_sweets"
+ },
+ {
+  "text": "סוכריות גומי נחשים 180גר",
+  "expected": "snacks_sweets"
+ },
+ {
+  "text": "סוכריות גומי דובונים  150",
+  "expected": "snacks_sweets"
+ },
+ {
+  "text": "הריבו סוכריות גומי א",
+  "expected": "snacks_sweets"
+ },
+ {
+  "text": "סוכריות ג'לי בינס חמוצות",
+  "expected": "snacks_sweets",
+  "note": "trap: ג'לי (candy, not jelly powder)"
+ },
+ {
+  "text": "סוכריות קשות בטעם מנטה",
+  "expected": "snacks_sweets"
+ },
+ {
+  "text": "מסטיק אורביט רפרשרס תות לימון",
+  "expected": "snacks_sweets",
+  "note": "trap: תות לימון"
+ },
+ {
+  "text": "מסטיק מנטוס ויטמין בטעם פירות יער",
+  "expected": "snacks_sweets",
+  "note": "trap: ויטמין"
+ },
+ {
+  "text": "קרקר שומשום 250 גרם",
+  "expected": "snacks_sweets"
+ },
+ {
+  "text": "אסם קרקר זהב 150גרם",
+  "expected": "snacks_sweets"
+ },
+ {
+  "text": "בייגלה שמיניות עם מלח",
+  "expected": "snacks_sweets",
+  "note": "trap: מלח"
+ },
+ {
+  "text": "בייגלה דקים עם מלח י",
+  "expected": "snacks_sweets"
+ },
+ {
+  "text": "בייגלה אסם טבעות שומ",
+  "expected": "snacks_sweets"
+ },
+ {
+  "text": "פופס תפוצ'יפס אפוי 50 גר",
+  "expected": "snacks_sweets"
+ },
+ {
+  "text": "הוט פופ פופקורן עם מ",
+  "expected": "snacks_sweets"
+ },
+ {
+  "text": "מילקה וופל במילוי קק",
+  "expected": "snacks_sweets"
+ },
+ {
+  "text": "וופל במילוי קרם אגוז",
+  "expected": "snacks_sweets",
+  "note": "trap: קרם"
+ },
+ {
+  "text": "וופל לואקר קרם חלב ו",
+  "expected": "snacks_sweets",
+  "note": "trap: חלב"
+ },
+ {
+  "text": "עוגיות אוראו 66 גרם",
+  "expected": "snacks_sweets",
+  "note": "packaged cookies"
+ },
+ {
+  "text": "עוגיות חמאה לל\"ג 150",
+  "expected": "snacks_sweets",
+  "note": "packaged cookies (trap: חמאה)"
+ },
+ {
+  "text": "עוגיות כתר במילוי בט",
+  "expected": "snacks_sweets",
+  "note": "packaged cookies"
+ },
+ {
+  "text": "ביסקוויט לשונות חתול",
+  "expected": "snacks_sweets",
+  "note": "trap: חתול (cat-tongue biscuits, not pets)"
+ },
+ {
+  "text": "פריכיות אורז 330 גר",
+  "expected": "snacks_sweets",
+  "note": "rice cakes"
+ },
+ {
+  "text": "פריכיות כוסמת עם זרעי ציה 150גר שקדיה",
+  "expected": "snacks_sweets",
+  "note": "rice cakes"
+ },
+ {
+  "text": "דג דג חטיף אפוי מלוח",
+  "expected": "snacks_sweets",
+  "note": "trap: דג (snack brand)"
+ },
+ {
+  "text": "חטיף אצות ים עם גרעי",
+  "expected": "snacks_sweets"
+ },
+ {
+  "text": "מאגדת חטיפים עבאדי",
+  "expected": "snacks_sweets"
+ },
+ {
+  "text": "טוויקס אגוזי לוז",
+  "expected": "snacks_sweets",
+  "note": "trap: אגוזי"
+ },
+ {
+  "text": "שוקולד עם מילוי קרם בוטנים, קרמל ושברי בוטנים קלוי",
+  "expected": "snacks_sweets",
+  "note": "trap: בוטנים"
+ },
+ {
+  "text": "מארז 6 חטיפי תמרים מצופה שוקולד מריר 100% שקד תבור",
+  "expected": "snacks_sweets",
+  "note": "trap: תמרים, שקד"
+ },
+ {
+  "text": "צימוקים בציפוי שוקולד חלב",
+  "expected": "snacks_sweets",
+  "note": "trap: צימוקים"
+ },
+ {
+  "text": "קפה טורקי אלאדין 200",
+  "expected": "coffee_tea"
+ },
+ {
+  "text": "10קפס.קפה עוצמהVERO 9",
+  "expected": "coffee_tea"
+ },
+ {
+  "text": "סטארבקס פולי קפה בלו",
+  "expected": "coffee_tea"
+ },
+ {
+  "text": "תה ויסוצקי 1.5 קלאסי",
+  "expected": "coffee_tea"
+ },
+ {
+  "text": "חליטת לימונענע הגן ה",
+  "expected": "coffee_tea"
+ },
+ {
+  "text": "תה ירוק יסמין ויסוצקי) (25",
+  "expected": "coffee_tea"
+ },
+ {
+  "text": "תה ירוק לימונית לואי",
+  "expected": "coffee_tea"
+ },
+ {
+  "text": "חליטת טיליה 25יחידות",
+  "expected": "coffee_tea"
+ },
+ {
+  "text": "קפה טורקי עלית 100 ג",
+  "expected": "coffee_tea"
+ },
+ {
+  "text": "נס קפה קפוצינו קרמל",
+  "expected": "coffee_tea"
+ },
+ {
+  "text": "נסקפה רד מאג",
+  "expected": "coffee_tea"
+ },
+ {
+  "text": "נס קפה רד מאג 200 גרם",
+  "expected": "coffee_tea"
+ },
+ {
+  "text": "ויסוצקי הגן הקסום תה קמומיל ודבש",
+  "expected": "coffee_tea",
+  "note": "trap: דבש"
+ },
+ {
+  "text": "קפסולות קפה עלית בטע",
+  "expected": "coffee_tea"
+ },
+ {
+  "text": "קפה נמס עלית טעם וני",
+  "expected": "coffee_tea",
+  "note": "trap: וניל"
+ },
+ {
+  "text": "תה שחור קמפינג (25 שקיקים)",
+  "expected": "coffee_tea"
+ },
+ {
+  "text": "קפה נמס 200 גרם רמי",
+  "expected": "coffee_tea"
+ },
+ {
+  "text": "קפה שחור עם הל 100 ג",
+  "expected": "coffee_tea"
+ },
+ {
+  "text": "לנדוור חזק קפה טחון",
+  "expected": "coffee_tea"
+ },
+ {
+  "text": "קפסולות LUNGO למכונות נספרסו",
+  "expected": "coffee_tea"
+ },
+ {
+  "text": "פומפדור תה ירוק קלאס",
+  "expected": "coffee_tea"
+ },
+ {
+  "text": "חליטת פירות יער 25ש*2.7ג",
+  "expected": "coffee_tea",
+  "note": "trap: פירות יער"
+ },
+ {
+  "text": "צ'אי שקדים 25 שקיקים",
+  "expected": "coffee_tea",
+  "note": "trap: שקדים"
+ },
+ {
+  "text": "קפסולות קפה פקאן מקו",
+  "expected": "coffee_tea",
+  "note": "trap: פקאן"
+ },
+ {
+  "text": "פולי קפה בלנד הבית",
+  "expected": "coffee_tea",
+  "note": "trap: פולי (not legumes)"
+ },
+ {
+  "text": "תה ירוק נענע20ש תה הברון",
+  "expected": "coffee_tea",
+  "note": "trap: נענע"
+ },
+ {
+  "text": "קפה נמס בטעם אגוזי ל",
+  "expected": "coffee_tea",
+  "note": "trap: אגוזי"
+ },
+ {
+  "text": "בירה טובורג רד בקבוק",
+  "expected": "drinks"
+ },
+ {
+  "text": "שוופס סודה לימון 4*1.5 ל",
+  "expected": "drinks",
+  "note": "trap: לימון"
+ },
+ {
+  "text": "ספרייט זירו",
+  "expected": "drinks"
+ },
+ {
+  "text": "וודקה 40% 700 מ\"ל",
+  "expected": "drinks"
+ },
+ {
+  "text": "שישייה קוקה-קולה",
+  "expected": "drinks"
+ },
+ {
+  "text": "ערק שליט בטעם לימוני",
+  "expected": "drinks"
+ },
+ {
+  "text": "יין רוזה אסטייט דלתו",
+  "expected": "drinks"
+ },
+ {
+  "text": "משקה קל לימונים 1.5 ליטר",
+  "expected": "drinks",
+  "note": "trap: לימונים"
+ },
+ {
+  "text": "קוקה קולה שישייה 1.5",
+  "expected": "drinks"
+ },
+ {
+  "text": "מים נביעות+ בטעם אבט",
+  "expected": "drinks"
+ },
+ {
+  "text": "שוופס ראשן 1.5 ליטר",
+  "expected": "drinks"
+ },
+ {
+  "text": "מיץ תפוח עץ צלול 2 ל",
+  "expected": "drinks",
+  "note": "trap: תפוח עץ"
+ },
+ {
+  "text": "תפוזינה תפוז דל קלוריות 1.5",
+  "expected": "drinks",
+  "note": "trap: תפוז"
+ },
+ {
+  "text": "תפוזינה בטעם ענבים 1.5",
+  "expected": "drinks",
+  "note": "trap: ענבים"
+ },
+ {
+  "text": "שוופס מים בטעם תפוח 1.5ל",
+  "expected": "drinks",
+  "note": "trap: תפוח"
+ },
+ {
+  "text": "סירופ בטעם לימון דיאט",
+  "expected": "drinks",
+  "note": "syrup concentrate (trap: לימון)"
+ },
+ {
+  "text": "סירופ תפוז דיאט 1 ליטר",
+  "expected": "drinks",
+  "note": "syrup concentrate (trap: תפוז)"
+ },
+ {
+  "text": "מיץ סחוט רימונים 100",
+  "expected": "drinks",
+  "note": "trap: רימונים"
+ },
+ {
+  "text": "יין ויזן מלבק 750 מ\"ל",
+  "expected": "drinks"
+ },
+ {
+  "text": "בירה אסטרייה שישייה",
+  "expected": "drinks"
+ },
+ {
+  "text": "קוקה קולה זירו בקבוק",
+  "expected": "drinks"
+ },
+ {
+  "text": "רד בול ללא סוכר",
+  "expected": "drinks",
+  "note": "trap: סוכר"
+ },
+ {
+  "text": "משקה אנרגיה מונסטר500 מל",
+  "expected": "drinks"
+ },
+ {
+  "text": "מים מינרליים מי עדן6*500",
+  "expected": "drinks"
+ },
+ {
+  "text": "וויסקי ג`וני  ווקר(גולד) 700מ\"ל 40%",
+  "expected": "drinks"
+ },
+ {
+  "text": "בירה נשר מאלט בק.חוזר500",
+  "expected": "drinks"
+ },
+ {
+  "text": "מיץ תפוזים 100 סחוט",
+  "expected": "drinks"
+ },
+ {
+  "text": "מיץ תפוזים וגזר 100% סחוט",
+  "expected": "drinks",
+  "note": "trap: גזר"
+ },
+ {
+  "text": "תפוח סחוט 100 1 ליט",
+  "expected": "drinks",
+  "note": "trap: תפוח"
+ },
+ {
+  "text": "ליקר אפרול אפריטיבו",
+  "expected": "drinks"
+ },
+ {
+  "text": "שוופס סודה 6*500 מ\"ל",
+  "expected": "drinks"
+ },
+ {
+  "text": "פריגת אשכולית 1.5 לי",
+  "expected": "drinks",
+  "note": "trap: אשכולית"
+ },
+ {
+  "text": "בריזר אפרסק, בקבוק 275 מ\"ל",
+  "expected": "drinks",
+  "note": "trap: אפרסק"
+ },
+ {
+  "text": "משקה שיבולת שועל בריסטה 1 ליטר ויקטורי",
+  "expected": [
+   "drinks",
+   "dairy_eggs"
+  ],
+  "note": "plant milk: shelf-stable drinks or dairy fridge"
+ },
+ {
+  "text": "משקה שקדים קלאסי וול",
+  "expected": [
+   "drinks",
+   "dairy_eggs"
+  ],
+  "note": "plant milk: shelf-stable drinks or dairy fridge"
+ },
+ {
+  "text": "אוטלי משקה ש.שועל בר",
+  "expected": [
+   "drinks",
+   "dairy_eggs"
+  ],
+  "note": "plant milk: shelf-stable drinks or dairy fridge"
+ },
+ {
+  "text": "פמפרס פרימיום מידה6 22יח",
+  "expected": "baby"
+ },
+ {
+  "text": "מטרנה אקסטרה קר שלב 3 מהדרין 700גר`",
+  "expected": "baby"
+ },
+ {
+  "text": "פמפרס בייבי דריי מיד",
+  "expected": "baby"
+ },
+ {
+  "text": "האגיס אקסטרה קר מידה 4+",
+  "expected": "baby"
+ },
+ {
+  "text": "גולד שלב 3 700 גר מטרנה אסם",
+  "expected": "baby"
+ },
+ {
+  "text": "האגיס פרידום דריי מידה 6",
+  "expected": "baby"
+ },
+ {
+  "text": "סימילאק גולד פלוס של",
+  "expected": "baby"
+ },
+ {
+  "text": "מטרנה מהדרין שלב 2",
+  "expected": "baby"
+ },
+ {
+  "text": "נוטרילון שלב 1 800 גרם",
+  "expected": "baby"
+ },
+ {
+  "text": "דייסת וניל מטרנה 200 גרם",
+  "expected": "baby",
+  "note": "trap: וניל"
+ },
+ {
+  "text": "דייסת מטרנה 8 דגנים 200ג",
+  "expected": "baby",
+  "note": "trap: דגנים"
+ },
+ {
+  "text": "מטרנה דייסת קורנפלור",
+  "expected": "baby",
+  "note": "trap: קורנפלור"
+ },
+ {
+  "text": "מטרנה סקוויז אורגני תפוח, מנגו ושיבולת שועל",
+  "expected": "baby",
+  "note": "trap: תפוח, מנגו"
+ },
+ {
+  "text": "חיתול לילה האגיס מיד",
+  "expected": "baby"
+ },
+ {
+  "text": "טיטולים מידה 4+",
+  "expected": "baby"
+ },
+ {
+  "text": "מגבונים לחים לתינוקות",
+  "expected": "baby"
+ },
+ {
+  "text": "מגבונים לתינוק יוחננ",
+  "expected": "baby"
+ },
+ {
+  "text": "רביעיות מגבונים לתינוק פרימיום מבושם ויק",
+  "expected": "baby"
+ },
+ {
+  "text": "מגבוני רביעייה עם תחליב האגיס",
+  "expected": "baby",
+  "note": "trap: תחליב"
+ },
+ {
+  "text": "מאם מוצץ מיני אולטי",
+  "expected": "baby"
+ },
+ {
+  "text": "מוצץ סילקון אורטודנטי בינוני-זוג טוליפס",
+  "expected": "baby"
+ },
+ {
+  "text": "מחזיק מוצץ - ורוד",
+  "expected": "baby"
+ },
+ {
+  "text": "מחית תפוח עץ פאוץ90'ג",
+  "expected": "baby",
+  "note": "baby fruit puree pouch (trap: תפוח עץ)"
+ },
+ {
+  "text": "תרכובת מזון לתינוקות",
+  "expected": "baby"
+ },
+ {
+  "text": "בקבוק חתול עם ידיות ללא ביספנול A טוליפס",
+  "expected": "baby",
+  "note": "trap: חתול (Tulips baby bottle, not pets)"
+ },
+ {
+  "text": "ניוואה בייבי משחה100 מ\"ל",
+  "expected": [
+   "baby",
+   "hygiene"
+  ],
+  "note": "baby cream: baby aisle or pharm"
+ },
+ {
+  "text": "אקסטרה סופט אל סבון לתינוק ליטר",
+  "expected": [
+   "baby",
+   "hygiene"
+  ],
+  "note": "baby soap: baby aisle or pharm"
+ },
+ {
+  "text": "דאק נוזל אקונומיקה הדרים 750מ\"ל",
+  "expected": "cleaning"
+ },
+ {
+  "text": "מנקה מדיח כלים פיניש",
+  "expected": "cleaning"
+ },
+ {
+  "text": "אריאל קפסולות 23 יח' לכתמים קשים",
+  "expected": "cleaning"
+ },
+ {
+  "text": "סנובון אסלה כחול 55*3ג",
+  "expected": "cleaning"
+ },
+ {
+  "text": "ספוגי החלפה 3 יח'",
+  "expected": "cleaning"
+ },
+ {
+  "text": "מנקה אסלות 00 1 ליטר",
+  "expected": "cleaning"
+ },
+ {
+  "text": "כפפות ניטריל כחולות ללא אבקה 80 יחידות S",
+  "expected": "cleaning"
+ },
+ {
+  "text": "פיירי לכלים לימון650מל",
+  "expected": "cleaning",
+  "note": "trap: לימון"
+ },
+ {
+  "text": "סנו רסס ונגב מנקה כל משטח",
+  "expected": "cleaning"
+ },
+ {
+  "text": "סנו סושי מטלית לריצפ",
+  "expected": "cleaning"
+ },
+ {
+  "text": "סנו פורטה מסיר שומנים750",
+  "expected": "cleaning"
+ },
+ {
+  "text": "אבקת כביסה BIO לכביסה לבנה וצבעונית",
+  "expected": "cleaning"
+ },
+ {
+  "text": "קלרו טבליות למדיח 60",
+  "expected": "cleaning"
+ },
+ {
+  "text": "פרסיל אבקת כביסה 1.25 ק\"ג",
+  "expected": "cleaning"
+ },
+ {
+  "text": "ג'ל כביסה כחול 3 ליט",
+  "expected": "cleaning"
+ },
+ {
+  "text": "מנקה ומבשם רצפות פרוביוטי בניחוח אלגנס",
+  "expected": "cleaning"
+ },
+ {
+  "text": "נוזל כלים פלמוליב קל",
+  "expected": "cleaning"
+ },
+ {
+  "text": "אקונומיקה זאוול סמי",
+  "expected": "cleaning"
+ },
+ {
+  "text": "מרכך כביסה מרוכז בייבי 1 ל`טאצ`.",
+  "expected": "cleaning",
+  "note": "trap: בייבי"
+ },
+ {
+  "text": "מרכך כביסה בדין בייבי",
+  "expected": "cleaning",
+  "note": "trap: בייבי"
+ },
+ {
+  "text": "גל כב.פרסיל בייבי 2.5 ל",
+  "expected": "cleaning",
+  "note": "trap: בייבי"
+ },
+ {
+  "text": "מרכך כביסה תינוקלין מרוכז היפואלרגני 1 ליטר",
+  "expected": "cleaning",
+  "note": "trap: תינוקלין"
+ },
+ {
+  "text": "נוזל ניקוי רצפות בניחוח אפרסק",
+  "expected": "cleaning",
+  "note": "trap: אפרסק"
+ },
+ {
+  "text": "ריצפז פרש אפרסק 2 לי",
+  "expected": "cleaning",
+  "note": "trap: אפרסק"
+ },
+ {
+  "text": "ג'ל לאסלה לימוןLU 750",
+  "expected": "cleaning",
+  "note": "trap: ג'ל, לימון"
+ },
+ {
+  "text": "מגבונים לניקוי כללי בדלי סנו) (400",
+  "expected": "cleaning",
+  "note": "trap: מגבונים (not baby)"
+ },
+ {
+  "text": "מגבונים ג'ט+חומץ מאר",
+  "expected": "cleaning",
+  "note": "trap: חומץ"
+ },
+ {
+  "text": "קפסולות למדיח 60 יחידות בניחוח מרענן",
+  "expected": "cleaning",
+  "note": "trap: קפסולות (not coffee)"
+ },
+ {
+  "text": "אסטוניש קפסולות לכלים במדיח",
+  "expected": "cleaning",
+  "note": "trap: קפסולות (not coffee)"
+ },
+ {
+  "text": "סנו ג'ט מתז חומץ 750",
+  "expected": "cleaning",
+  "note": "trap: חומץ"
+ },
+ {
+  "text": "אנטי קאלק מקלחון דוחה כתמי מים",
+  "expected": "cleaning",
+  "note": "trap: מים"
+ },
+ {
+  "text": "סנומט דוחה יתושים",
+  "expected": "cleaning",
+  "note": "insect repellent / insecticide shelf"
+ },
+ {
+  "text": "טאצ מטליות רצפה חד פעמי מרכך שחור 10יח",
+  "expected": "cleaning",
+  "note": "trap: חד פעמי, שחור"
+ },
+ {
+  "text": "שישיית ספוג הפלא",
+  "expected": "cleaning"
+ },
+ {
+  "text": "מסיר שומנים",
+  "expected": "cleaning"
+ },
+ {
+  "text": "קיווי משחת נעליים בצ",
+  "expected": [
+   "cleaning",
+   "home"
+  ],
+  "note": "trap: קיווי (shoe polish, not fruit)"
+ },
+ {
+  "text": "שקיות אשפה +LשרוךLU 100",
+  "expected": [
+   "cleaning",
+   "paper_disposable"
+  ],
+  "note": "garbage bags: cleaning or disposables"
+ },
+ {
+  "text": "שקיות אשפה לפח ענק",
+  "expected": [
+   "cleaning",
+   "paper_disposable"
+  ],
+  "note": "garbage bags: cleaning or disposables"
+ },
+ {
+  "text": "קוויק שקיות אשפה L חזקות",
+  "expected": [
+   "cleaning",
+   "paper_disposable"
+  ],
+  "note": "garbage bags: cleaning or disposables"
+ },
+ {
+  "text": "נייר טואלט תלת שכבתי",
+  "expected": "paper_disposable"
+ },
+ {
+  "text": "נייר טואלט דו שכבתי, 32 גלילים",
+  "expected": "paper_disposable"
+ },
+ {
+  "text": "נייר טואלט לח 3*40י XPO",
+  "expected": "paper_disposable"
+ },
+ {
+  "text": "מגבות נייר כפול 6 יח",
+  "expected": "paper_disposable"
+ },
+ {
+  "text": "מגבות הפלא בגליל ארוך פי 3, 4 גלילים במארז",
+  "expected": "paper_disposable"
+ },
+ {
+  "text": "מפיות נשלפות בדיספנסר100",
+  "expected": "paper_disposable"
+ },
+ {
+  "text": "סנו סופט מפיות 33*33",
+  "expected": "paper_disposable",
+  "note": "trap: סנו"
+ },
+ {
+  "text": "ממחטות נייר",
+  "expected": "paper_disposable"
+ },
+ {
+  "text": "קלינקס טישו דיילי קר שלשה",
+  "expected": "paper_disposable"
+ },
+ {
+  "text": "120 ממחטות אף בעלות 3 שכבות עשירות בלחות בקופסא",
+  "expected": "paper_disposable"
+ },
+ {
+  "text": "כפיות לבן קטנות שווה 100יח",
+  "expected": "paper_disposable"
+ },
+ {
+  "text": "כוסות פלסטיק אמריקאיות 25 יח`16OZ",
+  "expected": "paper_disposable"
+ },
+ {
+  "text": "כוסות חד פעמי לשתייה",
+  "expected": "paper_disposable"
+ },
+ {
+  "text": "מזלג איכותי 100 יחי'",
+  "expected": "paper_disposable"
+ },
+ {
+  "text": "סכין לבן 100 יח",
+  "expected": "paper_disposable",
+  "note": "disposable knives (trap: סכין)"
+ },
+ {
+  "text": "50כוסות נייר אספרסו 100מ",
+  "expected": "paper_disposable",
+  "note": "trap: אספרסו"
+ },
+ {
+  "text": "צלחות גדולות 1קג חוויה",
+  "expected": "paper_disposable"
+ },
+ {
+  "text": "ניילון נצמד עם מתקן",
+  "expected": "paper_disposable"
+ },
+ {
+  "text": "צמד רדידי אלומיניום 14 מיקרון, 7.5*0.30 מטר",
+  "expected": "paper_disposable",
+  "note": "spec example: aluminum foil → paper/disposable"
+ },
+ {
+  "text": "רדיד אלומיניום עבה ר",
+  "expected": "paper_disposable",
+  "note": "spec example: aluminum foil → paper/disposable"
+ },
+ {
+  "text": "דאיימונד נייר כסף 87",
+  "expected": "paper_disposable",
+  "note": "spec example: aluminum foil → paper/disposable"
+ },
+ {
+  "text": "נייר אפייה",
+  "expected": "paper_disposable",
+  "note": "spec example: baking paper → paper/disposable"
+ },
+ {
+  "text": "נייר אפיה סנו סושי ח",
+  "expected": "paper_disposable",
+  "note": "spec example: baking paper (trap: סנו)"
+ },
+ {
+  "text": "נייר אפייה בשקית ניק",
+  "expected": "paper_disposable",
+  "note": "spec example: baking paper (trap: שקית)"
+ },
+ {
+  "text": "תבנית אלומיניום+מכסה",
+  "expected": "paper_disposable",
+  "note": "disposable aluminum pan"
+ },
+ {
+  "text": "תבנית אלומיניום ענקי",
+  "expected": "paper_disposable",
+  "note": "disposable aluminum pan"
+ },
+ {
+  "text": "מגש הכסף תבנית מלבןעמוק + מכסה 9 יח` הנמ",
+  "expected": "paper_disposable",
+  "note": "disposable aluminum pan"
+ },
+ {
+  "text": "שקיות הקפאה 200 יח",
+  "expected": "paper_disposable"
+ },
+ {
+  "text": "שקיות זיפר 20*19 ס\"מ",
+  "expected": "paper_disposable"
+ },
+ {
+  "text": "שקיות מזון סנו סושי",
+  "expected": "paper_disposable",
+  "note": "trap: מזון, סנו"
+ },
+ {
+  "text": "סוגרים לשקיות 12יח",
+  "expected": "paper_disposable"
+ },
+ {
+  "text": "קיסמי שיניים במבוק מלחיה לב הוסטס 300 אי",
+  "expected": [
+   "paper_disposable",
+   "hygiene"
+  ],
+  "note": "toothpicks: disposables or pharm"
+ },
+ {
+  "text": "ה&ש שמפו מנטול 625 מ\"ל",
+  "expected": "hygiene"
+ },
+ {
+  "text": "קרם גוף ד\"ר פישר אפקטיב קר 700מ\"ל",
+  "expected": "hygiene"
+ },
+ {
+  "text": "תחליב רחצה קוקוס 750",
+  "expected": "hygiene",
+  "note": "trap: קוקוס"
+ },
+ {
+  "text": "הימלאיה משחת שיניים",
+  "expected": "hygiene",
+  "note": "trap: הימלאיה"
+ },
+ {
+  "text": "מברשת שיניים ילדים בארבי לגילאי 6+",
+  "expected": "hygiene"
+ },
+ {
+  "text": "צבע לשיער פאלטה שחור",
+  "expected": "hygiene"
+ },
+ {
+  "text": "תחבושותDM לילה אולוויז14",
+  "expected": "hygiene"
+ },
+ {
+  "text": "קרם לחות מועשר בשמן",
+  "expected": "hygiene",
+  "note": "trap: שמן"
+ },
+ {
+  "text": "ניוואה דאו רול און",
+  "expected": "hygiene"
+ },
+ {
+  "text": "פנטן שמפו לחות 400מ\"ל",
+  "expected": "hygiene"
+ },
+ {
+  "text": "מגן תחתון אולוויז  L 40",
+  "expected": "hygiene"
+ },
+ {
+  "text": "מי פה 500 מ\"ל סנסודיין",
+  "expected": "hygiene",
+  "note": "trap: מי"
+ },
+ {
+  "text": "דאודורנט ג'ל כח הטבע",
+  "expected": "hygiene"
+ },
+ {
+  "text": "ג'ל גילוח אדג' לעור רגיש",
+  "expected": "hygiene"
+ },
+ {
+  "text": "מכשיר גילוח לאישה 3",
+  "expected": "hygiene"
+ },
+ {
+  "text": "סכיני גילוח 3 להבים",
+  "expected": "hygiene",
+  "note": "trap: סכיני"
+ },
+ {
+  "text": "5סכיני גילוח חד\"פ גילט",
+  "expected": "hygiene",
+  "note": "trap: חד\"פ"
+ },
+ {
+  "text": "קמיל בלו אל סבון מוע",
+  "expected": "hygiene"
+ },
+ {
+  "text": "שמפו קרטין 385מ FABRE",
+  "expected": "hygiene"
+ },
+ {
+  "text": "מרכך לשיער רגיל",
+  "expected": "hygiene",
+  "note": "trap: מרכך (not laundry softener)"
+ },
+ {
+  "text": "מרכך ויטמין C וקרטין לשיער פגום ומפוצל",
+  "expected": "hygiene",
+  "note": "trap: מרכך, ויטמין"
+ },
+ {
+  "text": "פינוק שמפו שמן קוקוס",
+  "expected": "hygiene",
+  "note": "trap: שמן קוקוס"
+ },
+ {
+  "text": "טמפון עם מוליך נורמל",
+  "expected": "hygiene"
+ },
+ {
+  "text": "פלסטרים שקופים עמידי",
+  "expected": "hygiene"
+ },
+ {
+  "text": "צמר גפן 100 גר",
+  "expected": "hygiene"
+ },
+ {
+  "text": "מי פנים מיסלר 400 מ\"",
+  "expected": "hygiene",
+  "note": "trap: מי"
+ },
+ {
+  "text": "מגבונים להסרת איפור",
+  "expected": "hygiene",
+  "note": "trap: מגבונים (not baby)"
+ },
+ {
+  "text": "אבקת חלבון אפונה אור",
+  "expected": "hygiene",
+  "note": "spec example: protein powder → pharm (trap: אפונה)"
+ },
+ {
+  "text": "אול אין אבקת חלבון ב",
+  "expected": "hygiene",
+  "note": "spec example: protein powder → pharm"
+ },
+ {
+  "text": "פלמוליב סבון ידיים אקווריום 300מל",
+  "expected": "hygiene",
+  "note": "trap: אקווריום (not pets)"
+ },
+ {
+  "text": "מארז סבון ידיים אקווריום 300 מ\"ל",
+  "expected": "hygiene",
+  "note": "trap: אקווריום (not pets)"
+ },
+ {
+  "text": "קמיל בלו סנסיטיב לפני השינה  שמפו 2L",
+  "expected": "hygiene"
+ },
+ {
+  "text": "קמיל בלו שמפו שיבולת",
+  "expected": "hygiene",
+  "note": "trap: שיבולת (שועל)"
+ },
+ {
+  "text": "משחת שיניים טום וג'רי לילדים - מסטיק",
+  "expected": "hygiene",
+  "note": "trap: מסטיק"
+ },
+ {
+  "text": "דאב מרכך שמן ארגן וש",
+  "expected": "hygiene",
+  "note": "trap: מרכך, שמן"
+ },
+ {
+  "text": "קרם הגנה לפנים 50 SP",
+  "expected": "hygiene"
+ },
+ {
+  "text": "סיר 28 EVERYDAY - PY",
+  "expected": "home"
+ },
+ {
+  "text": "מגבת מטבח 6 כדור פורח",
+  "expected": "home"
+ },
+ {
+  "text": "מחבת 24 סופר קוק - T",
+  "expected": "home"
+ },
+ {
+  "text": "מחבת יציקה קוטר 26",
+  "expected": "home"
+ },
+ {
+  "text": "סיר בישול AIR FRY TEFAL EY505827",
+  "expected": "home"
+ },
+ {
+  "text": "סיר נירוסטה 28 ס\"מ 6",
+  "expected": "home"
+ },
+ {
+  "text": "סכין שף רחב",
+  "expected": "home"
+ },
+ {
+  "text": "סכין סנטוקו מקצועית",
+  "expected": "home"
+ },
+ {
+  "text": "פומפה",
+  "expected": "home"
+ },
+ {
+  "text": "קופסת אחסון 2 ליטר",
+  "expected": "home"
+ },
+ {
+  "text": "זוג קופסאות אחסון אט",
+  "expected": "home"
+ },
+ {
+  "text": "כוס זכוכית צרה 6 יח'",
+  "expected": "home"
+ },
+ {
+  "text": "Portoסט 6 כוסות לקפה",
+  "expected": "home",
+  "note": "trap: קפה"
+ },
+ {
+  "text": "מיחם 60 כוסות נירוסטה ML-15120",
+  "expected": "home",
+  "note": "urn (trap: כוסות)"
+ },
+ {
+  "text": "סט 2 - כף / מזלג זה",
+  "expected": "home",
+  "note": "reusable cutlery"
+ },
+ {
+  "text": "סט סכו\"ם ל 6 סועדים",
+  "expected": "home",
+  "note": "reusable cutlery set"
+ },
+ {
+  "text": "תבנית קפיץ אפורה 20",
+  "expected": "home",
+  "note": "reusable springform pan"
+ },
+ {
+  "text": "סוללות אנרגייזר זוג",
+  "expected": "home"
+ },
+ {
+  "text": "סוללות AA מארז 20 סי",
+  "expected": "home"
+ },
+ {
+  "text": "מנורת לד 15W שלישייה",
+  "expected": "home"
+ },
+ {
+  "text": "נורת לד 15W אור לבן אינטרסן",
+  "expected": "home",
+  "note": "trap: לבן"
+ },
+ {
+  "text": "נרות שבת 12 יחידות",
+  "expected": "home"
+ },
+ {
+  "text": "נרות חימום 50 יח יוח",
+  "expected": "home"
+ },
+ {
+  "text": "נר נשמה בכוס זכוכית 72 ש",
+  "expected": "home"
+ },
+ {
+  "text": "אטבי כביסה 24",
+  "expected": "home",
+  "note": "trap: כביסה (not detergent)"
+ },
+ {
+  "text": "שישיית קולבי פלסטיק",
+  "expected": "home"
+ },
+ {
+  "text": "מגן מזרן 90*200 יחיד",
+  "expected": "home"
+ },
+ {
+  "text": "פחמים למנגל 2 קג 100% עץ טבעי",
+  "expected": "home"
+ },
+ {
+  "text": "עגלת שוק 2 גלגלים 30",
+  "expected": "home"
+ },
+ {
+  "text": "מפה פירנצה אלבד לבן",
+  "expected": "home",
+  "note": "tablecloth (trap: לבן)"
+ },
+ {
+  "text": "פריסקיז מזון יבש מלא מעדני החתול 1.43 ק\"ג",
+  "expected": "pets"
+ },
+ {
+  "text": "חטיף כלבים ברונו פיל",
+  "expected": "pets"
+ },
+ {
+  "text": "פייבל מזון יבש לכלב",
+  "expected": "pets"
+ },
+ {
+  "text": "מזון יבש לחתול מעדני הבית 1.43 ק\"ג",
+  "expected": "pets"
+ },
+ {
+  "text": "מעדני בשר לכלבים בונזו3י",
+  "expected": "pets",
+  "note": "trap: בשר"
+ },
+ {
+  "text": "מזון חתולים לח דגים",
+  "expected": "pets",
+  "note": "trap: דגים"
+ },
+ {
+  "text": "סימבה עוף לכלב 4 ק\"ג",
+  "expected": "pets",
+  "note": "trap: עוף"
+ },
+ {
+  "text": "חול לחתולים 5 ק\"ג",
+  "expected": "pets"
+ },
+ {
+  "text": "פרמיו מחית בשר עוף וברווז לחתול בוגר",
+  "expected": "pets",
+  "note": "trap: מחית, בשר, עוף"
+ },
+ {
+  "text": "וונפי שימורי כלב פטה",
+  "expected": "pets",
+  "note": "trap: שימורי, פטה"
+ },
+ {
+  "text": "נייטיב פטה עוף גור חתולים",
+  "expected": "pets",
+  "note": "trap: פטה, עוף"
+ },
+ {
+  "text": "פורינה ONE כלב מיני",
+  "expected": "pets"
+ },
+ {
+  "text": "מזון לח לחתול פטה בקר",
+  "expected": "pets",
+  "note": "trap: פטה, בקר"
+ },
+ {
+  "text": "פליקס חטיפים לחים לחתולים בטעם עוף",
+  "expected": "pets",
+  "note": "trap: חטיפים, עוף"
+ },
+ {
+  "text": "מזון לכלב בוגר דוגלי בקר",
+  "expected": "pets",
+  "note": "trap: בקר"
+ },
+ {
+  "text": "שימורי מזון מלא לחתולים נתחי עוף וטונה ברוטב",
+  "expected": "pets",
+  "note": "trap: שימורי, טונה"
+ },
+ {
+  "text": "קלבר קט חול לחתול לב",
+  "expected": "pets"
+ },
+ {
+  "text": "נייטיב טונה ברוטב לחתול",
+  "expected": "pets",
+  "note": "trap: טונה"
+ },
+ {
+  "text": "חטיף דנטלי לחתול - סלמון",
+  "expected": "pets",
+  "note": "trap: סלמון"
+ },
+ {
+  "text": "חטיף לבבות עוף לכלב",
+  "expected": "pets",
+  "note": "trap: לבבות עוף"
+ },
+ {
+  "text": "פריסקיז עוף גרייבי 1",
+  "expected": "pets",
+  "note": "trap: עוף (Friskies brand only)"
+ },
+ {
+  "text": "פריסקיז פטה דגי אוק",
+  "expected": "pets",
+  "note": "trap: פטה, דגי (Friskies brand only)"
+ },
+ {
+  "text": "פרמיו פילה עוף וברוו",
+  "expected": "pets",
+  "note": "trap: פילה עוף (Premio brand only)"
+ },
+ {
+  "text": "פרמיו דליקט טונה 56",
+  "expected": "pets",
+  "note": "trap: טונה (Premio brand only)"
+ },
+ {
+  "text": "פנסטי פיסט נתחי עוף שימורי מזון מלא לחתולים",
+  "expected": "pets",
+  "note": "trap: שימורי, עוף"
+ },
+ {
+  "text": "מיטה לכלב 80*68*18",
+  "expected": "pets"
+ },
+ {
+  "text": "פיקדון X 3",
+  "expected": "other",
+  "note": "bottle-deposit line, not a product"
+ },
+ {
+  "text": "פיקדון 0.30",
+  "expected": "other",
+  "note": "bottle-deposit line, not a product"
+ },
+ {
+  "text": "ב 39 תו קניה",
+  "expected": "other",
+  "note": "gift voucher, not a product"
+ },
+ {
+  "text": "תו קניה אילת ללא מעמ",
+  "expected": "other",
+  "note": "gift voucher, not a product"
+ },
+ {
+  "text": "שקית רב פעמית ורודה",
+  "expected": "other",
+  "note": "reusable shopping bag"
+ },
+ {
+  "text": "שקית בד ללקוחות 40*4",
+  "expected": "other",
+  "note": "reusable shopping bag"
+ },
+ {
+  "text": "סלסלה לחג ב160ש",
+  "expected": "other",
+  "note": "holiday gift basket"
+ },
+ {
+  "text": "מעריב עיתון שישי/חג",
+  "expected": "other",
+  "note": "newspaper"
+ },
+ {
+  "text": "עיתון ידיעות שבת",
+  "expected": "other",
+  "note": "newspaper"
+ },
+ {
+  "text": "סיגריות נקסט(בודד) ר",
+  "expected": "other",
+  "note": "tobacco counter"
+ },
+ {
+  "text": "טבק באלי נטורל 40 גר`בודד",
+  "expected": "other",
+  "note": "tobacco counter"
+ },
+ {
+  "text": "סביבון לייזר",
+  "expected": "other",
+  "note": "toy"
+ },
+ {
+  "text": "קורקינט 3 גלגלים לגי",
+  "expected": "other",
+  "note": "toy"
+ },
+ {
+  "text": "תותח קונפטי 40 ס\"מ מ",
+  "expected": "other",
+  "note": "party item (trap: תות)"
+ },
+ {
+  "text": "בובת TY עיינים גדולות S חתולה",
+  "expected": "other",
+  "note": "toy (trap: חתולה)"
+ },
+ {
+  "text": "שובר נסיעה במונית",
+  "expected": "other",
+  "note": "voucher, not a product"
+ },
+ {
+  "text": "דניס טרי במשקל",
+  "expected": "fish"
+ },
+ {
+  "text": "בורי נקי טרי",
+  "expected": "fish"
+ },
+ {
+  "text": "מוסר ים טרי",
+  "expected": "fish"
+ },
+ {
+  "text": "אמנון ענק שלם נקי טרי",
+  "expected": "fish"
+ },
+ {
+  "text": "קרפיון נקי פרוס טרי",
+  "expected": "fish"
+ },
+ {
+  "text": "לברק שלם נקי טרי",
+  "expected": "fish"
+ },
+ {
+  "text": "דג ברמונדי טרי",
+  "expected": "fish"
+ },
+ {
+  "text": "דג פילה מושט טרי כ-100גר",
+  "expected": "fish"
+ },
+ {
+  "text": "דג פילה סלמון טרי פרוס מגש",
+  "expected": "fish"
+ },
+ {
+  "text": "נתחי סלמון טרי שופרסל לק",
+  "expected": "fish"
+ },
+ {
+  "text": "דג סלמון נורבגי טרי שלם",
+  "expected": "fish"
+ },
+ {
+  "text": "דג ברבוניה טרי",
+  "expected": "fish"
+ },
+ {
+  "text": "סלמון אטלנטי",
+  "expected": "fish"
+ },
+ {
+  "text": "פורל מעושן בעישון קר פרוס 100ג",
+  "expected": [
+   "fish",
+   "deli_salads"
+  ],
+  "note": "chilled smoked fish: fish fridge or deli"
+ },
+ {
+  "text": "אמנון שלם נקי קפוא",
+  "expected": [
+   "frozen",
+   "fish"
+  ],
+  "note": "frozen fish: freezer aisle or fish freezers"
+ },
+ {
+  "text": "ס.ק. מיקס סלמון עם עדשים קינואה וירקות 160 גרם",
+  "expected": "canned",
+  "note": "canned salmon salad (trap: עדשים, קינואה)"
+ },
+ {
+  "text": "פריסקיז פטה סלמון 24",
+  "expected": "pets",
+  "note": "trap: סלמון (Friskies brand only)"
+ },
+ {
+  "text": "עגבניות שרי קלמרים.",
+  "expected": "produce_veg",
+  "note": "trap: קלמרים is a tomato variety, not squid"
+ },
+ {
+  "text": "חומוס יבש סוגת 500 ג",
+  "expected": "dry_goods",
+  "note": "spec example: dry chickpeas → dry goods"
+ },
+ {
+  "text": "חומוס ענק 500 גר סוגת",
+  "expected": "dry_goods",
+  "note": "spec example: dry chickpeas (Sugat bag) → dry goods"
+ },
+ {
+  "text": "חומוס לבן ענק 1 ק\"ג שורש",
+  "expected": "dry_goods",
+  "note": "spec example: dry chickpeas → dry goods"
+ },
+ {
+  "text": "חומוס צבר 1 ק\"ג",
+  "expected": "deli_salads",
+  "note": "spec example: hummus spread (trap vs dry 1 ק\"ג bags)"
+ },
+ {
+  "text": "גרגרי חומוס מבושלים 800 גר סנפרוסט",
+  "expected": "frozen",
+  "note": "frozen cooked chickpeas (Snapfrost)"
+ }
+]

@@ -1,0 +1,65 @@
+﻿<Root>
+  <ChainID>7290803800003</ChainID>
+  <SubChainID>000</SubChainID>
+  <StoreID>001</StoreID>
+  <BikoretNo>0</BikoretNo>
+  <Items>
+    <Item>
+      <PriceUpdateTime>2025-10-28T10:01:00</PriceUpdateTime>
+      <ItemCode>101114</ItemCode>
+      <LastSaleDateTime>2026-11-27T12:09:22</LastSaleDateTime>
+      <ItemType>0</ItemType>
+      <ItemName>תרומה לבית אלמוג שיל</ItemName>
+      <ManufactureName>לא ידוע</ManufactureName>
+      <ManufactureCountry />
+      <ManufactureItemDescription>תרומה לבית אלמוג שיל</ManufactureItemDescription>
+      <UnitQty>יחידות</UnitQty>
+      <Quantity>1.00</Quantity>
+      <UnitOfMeasure>יחידות</UnitOfMeasure>
+      <bIsWeighted>0</bIsWeighted>
+      <QtyInPackage>0</QtyInPackage>
+      <ItemPrice>15.00</ItemPrice>
+      <UnitOfMeasurePrice>15.00</UnitOfMeasurePrice>
+      <AllowDiscount>1</AllowDiscount>
+      <ItemStatus />
+    </Item>
+    <Item>
+      <PriceUpdateTime>2026-08-02T08:29:00</PriceUpdateTime>
+      <ItemCode>1022788</ItemCode>
+      <LastSaleDateTime>2026-11-25T15:22:53</LastSaleDateTime>
+      <ItemType>0</ItemType>
+      <ItemName>*מבצע* גבינת פקורינו</ItemName>
+      <ManufactureName>אלפאסטור</ManufactureName>
+      <ManufactureCountry />
+      <ManufactureItemDescription>*מבצע* גבינת פקורינו</ManufactureItemDescription>
+      <UnitQty>קילוגרם</UnitQty>
+      <Quantity>1.00</Quantity>
+      <UnitOfMeasure>1קילוגרם</UnitOfMeasure>
+      <bIsWeighted>1</bIsWeighted>
+      <QtyInPackage>0</QtyInPackage>
+      <ItemPrice>139.00</ItemPrice>
+      <UnitOfMeasurePrice>139.00</UnitOfMeasurePrice>
+      <AllowDiscount>1</AllowDiscount>
+      <ItemStatus />
+    </Item>
+    <Item>
+      <PriceUpdateTime>2026-08-24T08:10:00</PriceUpdateTime>
+      <ItemCode>7290016682342</ItemCode>
+      <LastSaleDateTime>2026-10-15T17:32:31</LastSaleDateTime>
+      <ItemType>1</ItemType>
+      <ItemName>100% מיץ תפוזים ולנס</ItemName>
+      <ManufactureName>פרי ניב</ManufactureName>
+      <ManufactureCountry />
+      <ManufactureItemDescription>100% מיץ תפוזים ולנס</ManufactureItemDescription>
+      <UnitQty>ליטר</UnitQty>
+      <Quantity>2.00</Quantity>
+      <UnitOfMeasure>1ליטר</UnitOfMeasure>
+      <bIsWeighted>0</bIsWeighted>
+      <QtyInPackage>0</QtyInPackage>
+      <ItemPrice>27.90</ItemPrice>
+      <UnitOfMeasurePrice>13.95</UnitOfMeasurePrice>
+      <AllowDiscount>1</AllowDiscount>
+      <ItemStatus />
+    </Item>
+  </Items>
+</Root>

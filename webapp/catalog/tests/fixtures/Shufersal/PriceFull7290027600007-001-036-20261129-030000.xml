@@ -1,0 +1,84 @@
+﻿<Root>
+  <ChainID>7290027600007</ChainID>
+  <SubChainID>001</SubChainID>
+  <StoreID>036</StoreID>
+  <BikoretNo>5</BikoretNo>
+  <Items>
+    <Item>
+      <PriceUpdateTime>2025-12-28T07:44:00</PriceUpdateTime>
+      <ItemCode>10900302814</ItemCode>
+      <LastSaleDateTime>2026-11-22T16:33:42</LastSaleDateTime>
+      <ItemType>1</ItemType>
+      <ItemName>ניילון נצמד 30ס"מ30* מטר</ItemName>
+      <ManufactureName>ריינולדס</ManufactureName>
+      <ManufactureCountry>CN</ManufactureCountry>
+      <ManufactureItemDescription>ניילון נצמד 30ס"מ*30 מטר</ManufactureItemDescription>
+      <UnitQty>מטרים</UnitQty>
+      <Quantity>30.00</Quantity>
+      <UnitOfMeasure>מטרים</UnitOfMeasure>
+      <bIsWeighted>0</bIsWeighted>
+      <QtyInPackage>1</QtyInPackage>
+      <ItemPrice>10.00</ItemPrice>
+      <UnitOfMeasurePrice>0.33</UnitOfMeasurePrice>
+      <AllowDiscount>1</AllowDiscount>
+      <ItemStatus />
+    </Item>
+    <Item>
+      <PriceUpdateTime>2026-09-30T07:14:00</PriceUpdateTime>
+      <ItemCode>11182700954</ItemCode>
+      <LastSaleDateTime>2026-11-26T18:01:53</LastSaleDateTime>
+      <ItemType>1</ItemType>
+      <ItemName>שעועית שחורה 439 גרם</ItemName>
+      <ManufactureName>האנאובר פודס קורפורשיין</ManufactureName>
+      <ManufactureCountry>US</ManufactureCountry>
+      <ManufactureItemDescription>שעועית שחורה 439 גרם</ManufactureItemDescription>
+      <UnitQty>גרם</UnitQty>
+      <Quantity>439.00</Quantity>
+      <UnitOfMeasure>100 גרם</UnitOfMeasure>
+      <bIsWeighted>0</bIsWeighted>
+      <QtyInPackage>1</QtyInPackage>
+      <ItemPrice>12.90</ItemPrice>
+      <UnitOfMeasurePrice>2.94</UnitOfMeasurePrice>
+      <AllowDiscount>1</AllowDiscount>
+      <ItemStatus />
+    </Item>
+    <Item>
+      <PriceUpdateTime>2026-02-22T09:06:00</PriceUpdateTime>
+      <ItemCode>7290016682342</ItemCode>
+      <LastSaleDateTime>2026-09-20T10:30:30</LastSaleDateTime>
+      <ItemType>1</ItemType>
+      <ItemName>מיץ תפוזים סחוט ולנסיה2ל</ItemName>
+      <ManufactureName>פריניב</ManufactureName>
+      <ManufactureCountry>IL</ManufactureCountry>
+      <ManufactureItemDescription>מיץ תפוזים סחוט ולנסיה2ל</ManufactureItemDescription>
+      <UnitQty>ליטר</UnitQty>
+      <Quantity>2.00</Quantity>
+      <UnitOfMeasure>1ליטר</UnitOfMeasure>
+      <bIsWeighted>0</bIsWeighted>
+      <QtyInPackage>0</QtyInPackage>
+      <ItemPrice>29.90</ItemPrice>
+      <UnitOfMeasurePrice>14.95</UnitOfMeasurePrice>
+      <AllowDiscount>1</AllowDiscount>
+      <ItemStatus />
+    </Item>
+    <Item>
+      <PriceUpdateTime>2024-12-23T16:00:00</PriceUpdateTime>
+      <ItemCode>7394376621451</ItemCode>
+      <LastSaleDateTime>2026-11-26T10:43:45</LastSaleDateTime>
+      <ItemType>1</ItemType>
+      <ItemName>משקה שיבולת שועל להקצפה</ItemName>
+      <ManufactureName>איי.אם.סי. פליסינגן בי.ו</ManufactureName>
+      <ManufactureCountry>NL</ManufactureCountry>
+      <ManufactureItemDescription>משקה שיבולת שועל להקצפה</ManufactureItemDescription>
+      <UnitQty>ליטר</UnitQty>
+      <Quantity>1.00</Quantity>
+      <UnitOfMeasure>1ליטר</UnitOfMeasure>
+      <bIsWeighted>0</bIsWeighted>
+      <QtyInPackage>1</QtyInPackage>
+      <ItemPrice>19.90</ItemPrice>
+      <UnitOfMeasurePrice>19.90</UnitOfMeasurePrice>
+      <AllowDiscount>1</AllowDiscount>
+      <ItemStatus />
+    </Item>
+  </Items>
+</Root>

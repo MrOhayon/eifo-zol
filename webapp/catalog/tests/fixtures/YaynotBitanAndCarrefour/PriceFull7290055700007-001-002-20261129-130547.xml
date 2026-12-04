@@ -1,0 +1,65 @@
+﻿<Root>
+  <ChainID>7290055700007</ChainID>
+  <SubChainID>001</SubChainID>
+  <StoreID>002</StoreID>
+  <BikoretNo>1</BikoretNo>
+  <Items>
+    <Item>
+      <PriceUpdateTime>2026-06-28T09:10:13.000</PriceUpdateTime>
+      <ItemCode>7290119388509</ItemCode>
+      <LastSaleDateTime>2026-11-27T13:24:23.000</LastSaleDateTime>
+      <ItemType>1</ItemType>
+      <ItemName>יטבתה פרו לל"ס 40 קר</ItemName>
+      <ManufactureName>מחלבת יטבתה</ManufactureName>
+      <ManufactureCountry>ישראל</ManufactureCountry>
+      <ManufactureItemDescription>יטבתה פרו לל"ס 40 קר</ManufactureItemDescription>
+      <UnitQty>מיליליטר</UnitQty>
+      <Quantity>350.00</Quantity>
+      <UnitOfMeasure>100 מיליליטר</UnitOfMeasure>
+      <bIsWeighted>0</bIsWeighted>
+      <QtyInPackage>לא ידוע</QtyInPackage>
+      <ItemPrice>13.00</ItemPrice>
+      <UnitOfMeasurePrice>3.71</UnitOfMeasurePrice>
+      <AllowDiscount>1</AllowDiscount>
+      <ItemStatus />
+    </Item>
+    <Item>
+      <PriceUpdateTime>2026-10-13T12:48:46.000</PriceUpdateTime>
+      <ItemCode>7290119381760</ItemCode>
+      <LastSaleDateTime>2026-10-20T16:33:59.000</LastSaleDateTime>
+      <ItemType>1</ItemType>
+      <ItemName>דוריטוס חטיף תירס מת</ItemName>
+      <ManufactureName>שטראוס פריטו ליי  בע</ManufactureName>
+      <ManufactureCountry>ישראל</ManufactureCountry>
+      <ManufactureItemDescription>דוריטוס חטיף תירס מת</ManufactureItemDescription>
+      <UnitQty>גרם</UnitQty>
+      <Quantity>70.00</Quantity>
+      <UnitOfMeasure>100 גרם</UnitOfMeasure>
+      <bIsWeighted>0</bIsWeighted>
+      <QtyInPackage>לא ידוע</QtyInPackage>
+      <ItemPrice>5.50</ItemPrice>
+      <UnitOfMeasurePrice>7.86</UnitOfMeasurePrice>
+      <AllowDiscount>1</AllowDiscount>
+      <ItemStatus />
+    </Item>
+    <Item>
+      <PriceUpdateTime>2025-10-21T12:57:38.000</PriceUpdateTime>
+      <ItemCode>7290016682342</ItemCode>
+      <LastSaleDateTime>2026-11-27T10:19:18.000</LastSaleDateTime>
+      <ItemType>1</ItemType>
+      <ItemName>פרי ניב מיץ 100% טבע</ItemName>
+      <ManufactureName>,</ManufactureName>
+      <ManufactureCountry>ישראל</ManufactureCountry>
+      <ManufactureItemDescription>פרי ניב מיץ 100% טבע</ManufactureItemDescription>
+      <UnitQty>לא ידוע</UnitQty>
+      <Quantity>2.00</Quantity>
+      <UnitOfMeasure>ליטר</UnitOfMeasure>
+      <bIsWeighted>0</bIsWeighted>
+      <QtyInPackage>לא ידוע</QtyInPackage>
+      <ItemPrice>34.20</ItemPrice>
+      <UnitOfMeasurePrice>17.10</UnitOfMeasurePrice>
+      <AllowDiscount>1</AllowDiscount>
+      <ItemStatus />
+    </Item>
+  </Items>
+</Root>
