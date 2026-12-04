@@ -488,10 +488,14 @@
   var RE_LETTER = /[A-Za-zא-ת]/g;
   function numQ(n) { return n.replace(',', '.'); }
 
+  // A dash, colon or bullet between the name and its amount ("עגבניות – 1 ק\"ג", "חלב: 2") is a separator,
+  // never part of the name. Inner hyphens stay ("קוקה-קולה").
+  var SEP_EDGE_RE = /^[\s\-‐-―−:|·•*]+|[\s\-‐-―−:|·•*,;]+$/g;
+  function trimSeps(t) { return String(t).replace(SEP_EDGE_RE, ''); }
   function parseQuantity(s) {
-    s = String(s).trim().replace(/\s+/g, ' ');
+    s = trimSeps(String(s).trim().replace(/\s+/g, ' '));
     function out(name, qty) {
-      name = name.trim();
+      name = trimSeps(name);
       if (!name || qty.length > QTY_LIMIT) return { name: s, qty: '' };
       return { name: name, qty: qty };
     }

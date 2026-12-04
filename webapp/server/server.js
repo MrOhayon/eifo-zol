@@ -41,6 +41,10 @@ const isPlainObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 // only strings (and finite numbers, e.g. a numeric qty) are text; objects/arrays/booleans are ''
 function str(v) { return typeof v === 'string' ? v : (typeof v === 'number' && Number.isFinite(v) ? String(v) : ''); }
 function clip(s, n) { return str(s).trim().slice(0, n); }
+// a dash / colon / bullet at either end of an item name is a separator left over from "עגבניות – 1 ק"ג" (same rule
+// as trimSeps in web/js/categories.js); inner hyphens stay ("קוקה-קולה")
+const ITEM_SEP_EDGES = /^[\s\-‐-―−:|·•*]+|[\s\-‐-―−:|·•*,;]+$/g;
+function itemName(s, n) { return clip(str(s).replace(ITEM_SEP_EDGES, ''), n); }
 function normPhone(p) { return str(p).replace(/\D/g, ''); }
 const isIdx = (v) => Number.isSafeInteger(v) && v >= 0 && v < 1e6;
 
@@ -101,6 +105,7 @@ function migrate() {
       if (c.items.length !== before) console.warn(`migrate: dropped ${before - c.items.length} junk row(s) in list ${L.id} / "${c.name}"`);
       for (const it of c.items) {
         if (typeof it.id !== 'string' || !it.id) it.id = newItemId();
+        { const t = itemName(it.name, 1e4); if (t && t !== it.name) it.name = t; }   // "עגבניות –" from older pastes
         if (it.barcode != null && !validBarcode(it.barcode)) { delete it.barcode; delete it.productName; }
         if (typeof it.img === 'string' && it.img.startsWith('data:image/')) {
           const f = writeImage(it.img, MAX_LEGACY_IMG_BYTES);
@@ -313,7 +318,7 @@ function recategorize(L) {
   return { items: out, moved };
 }
 function pushItem(cat, name, qty, manual) {
-  const n = clip(name, LIMITS.item);
+  const n = itemName(name, LIMITS.item);
   if (!n) return null;
   const it = { id: newItemId(), name: n, qty: clip(qty, LIMITS.qty) };
   if (manual === true) it.manual = true;   // aisle picked explicitly by the user → recategorize leaves it alone
@@ -1241,7 +1246,7 @@ function handleWsMessage(ws, msg) {
       break;
     }
     case 'addItem': {
-      if (!clip(msg.name, LIMITS.item)) return reject('empty_name');
+      if (!itemName(msg.name, LIMITS.item)) return reject('empty_name');
       const it = pushItem(resolveCat(L, msg, msg.name), msg.name, msg.qty, msg.manual);
       if (it) { linkNewItem(L, it, msg); changed(); }
       break;
@@ -1250,7 +1255,7 @@ function handleWsMessage(ws, msg) {
       if (!Array.isArray(msg.items)) return reject('bad_input');
       let n = 0, skipped = 0;
       for (const it of msg.items.slice(0, 300)) {
-        if (!isPlainObj(it) || badField(it) || !clip(it.name, LIMITS.item)) { skipped++; continue; }
+        if (!isPlainObj(it) || badField(it) || !itemName(it.name, LIMITS.item)) { skipped++; continue; }
         const where = { catKey: it.catKey, catName: it.cat != null ? it.cat : it.catName };
         const added = pushItem(resolveCat(L, where, it.name), it.name, it.qty, it.manual);
         if (added) { linkNewItem(L, added, it); n++; }

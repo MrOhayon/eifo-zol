@@ -175,13 +175,19 @@ async function api(path, opts) {
   const headers = Object.assign({}, opts.headers || {});
   if (token) headers['Authorization'] = 'Bearer ' + token;
   if (opts.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
-  const res = await fetch(path, Object.assign({}, opts, { headers }));
+  // opts.timeoutMs: give up instead of hanging on a dead mobile connection (rejects like a network error)
+  let to = 0;
+  const fo = Object.assign({}, opts, { headers });
+  delete fo.timeoutMs;
+  if (opts.timeoutMs && typeof AbortController === 'function') { const ac = new AbortController(); fo.signal = ac.signal; to = setTimeout(() => ac.abort(), opts.timeoutMs); }
+  let res;
+  try { res = await fetch(path, fo); } finally { clearTimeout(to); }
   let data = {};
   try { data = await res.json(); } catch (e) {}
   data._status = res.status;
   return data;
 }
-function post(path, obj) { return api(path, { method: 'POST', body: JSON.stringify(obj || {}) }); }
+function post(path, obj, o) { return api(path, Object.assign({ method: 'POST', body: JSON.stringify(obj || {}) }, o || {})); }
 
 function saveCache() {
   try { store.set('shop_cache', JSON.stringify({ user: currentUser, listId: currentListId, owner: currentListOwner, state, members: listMembers, lists: myLists })); } catch (e) {}
@@ -600,7 +606,8 @@ const Toast = (() => {
   function show(msg, o) {
     o = o || {};
     const t = { msg, kind: o.kind || (o.action ? 'undo' : 'info'), action: o.action, onAction: o.onAction, ms: o.ms };
-    if ((cur && PRI[t.kind] < PRI[cur.kind]) || (held && t.kind !== 'error')) { queue.push(t); if (queue.length > 2) queue.shift(); return; }
+    // a loading toast has no timer: whatever comes next (its own "saved"/"failed") replaces it, or it never left
+    if ((cur && cur.kind !== 'loading' && PRI[t.kind] < PRI[cur.kind]) || (held && t.kind !== 'error')) { queue.push(t); if (queue.length > 2) queue.shift(); return; }
     clearTimeout(hideTimer);
     const swap = !!cur;
     cur = t;
@@ -2026,6 +2033,7 @@ function pickAisle(o) {
 }
 function resizeImage(file) {
   return new Promise((resolve, reject) => {
+    setTimeout(() => reject(new Error('image decode timeout')), 20000);
     const r = new FileReader();
     r.onerror = reject;
     r.onload = () => {
@@ -2049,7 +2057,7 @@ async function uploadPhoto(item, li, file) {
   toast('מעלים תמונה…', { kind: 'loading' });
   try {
     const img = await resizeImage(file);
-    const res = await post('/api/img', { listId: currentListId, itemId: item.id, img });
+    const res = await post('/api/img', { listId: currentListId, itemId: item.id, img }, { timeoutMs: 30000 });
     if (res && res.ok) toast('התמונה נשמרה', { kind: 'success' });
     else { haptic('error'); toast(`התמונה לא נשמרה. ${g('נסה', 'נסי')} שוב כשתהיה קליטה`, { kind: 'error' }); }
   } catch (e) { haptic('error'); toast(`התמונה לא נשמרה. ${g('נסה', 'נסי')} שוב כשתהיה קליטה`, { kind: 'error' }); }

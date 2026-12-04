@@ -140,6 +140,14 @@ pq('פיתות 21', 'פיתות 21', '');
 pq('', '', '');
 
 console.log('splitParts: attach a count to the item before it');
+// a dash / colon between name and amount is a separator, not part of the name (live report, 2026-12-04)
+pq('עגבניות – 1 ק"ג', 'עגבניות', '1 ק"ג');
+pq('אבוקדו – 500 גרם', 'אבוקדו', '500 גרם');
+pq('לחם פרוס - 750 גרם', 'לחם פרוס', '750 גרם');
+pq('חלב: 2', 'חלב', '2');
+pq('1 ק"ג — בצל', 'בצל', '1 ק"ג');
+pq('תפוחי אדמה –', 'תפוחי אדמה', '');
+pq('קוקה-קולה 1.5', 'קוקה-קולה 1.5', '');
 const sp = C.splitParts('טונה, 4 קופסאות, חלב');
 ok(sp.length === 2 && sp[0].attached && sp[0].qty === '4 קופסאות' && sp[1].raw.trim() === 'חלב', `splitParts → ${JSON.stringify(sp)}`);
 const sp2 = C.splitParts('צריך עגבניות ומלפפונים');

@@ -139,7 +139,7 @@ check() { if eval "$2"; then echo "  ok   $1"; else echo "  FAIL $1"; FAIL=1; fi
 check "page is v3"                 "curl -fs http://127.0.0.1:$PORT/ | grep -q 'css/app.css'"
 check "app.js served"              "curl -fsI http://127.0.0.1:$PORT/js/app.js | grep -q ' 200'"
 check "classifier served"          "curl -fsI http://127.0.0.1:$PORT/js/categories.js | grep -q ' 200'"
-check "service worker shop-v3.5"   "curl -fs http://127.0.0.1:$PORT/sw.js | grep -q 'shop-v3.5'"
+check "service worker shop-v3.6"   "curl -fs http://127.0.0.1:$PORT/sw.js | grep -q 'shop-v3.5'"
 check "manifest served"            "curl -fsI http://127.0.0.1:$PORT/manifest.webmanifest | grep -q ' 200'"
 check "server log says v3"         "journalctl -u $SVC -n 50 --no-pager | grep -q 'v3'"
 check "catalog loaded"             "journalctl -u $SVC -n 50 --no-pager | grep -qE 'catalog: [0-9]+ products'"

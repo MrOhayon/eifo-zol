@@ -846,7 +846,7 @@ const RUN = String(Date.now() % 100000).padStart(5,'0'); const P = n => '05' + R
         const qs = tb ? tb.items.filter(x => x.q != null).map(x => x.q + '=' + x.qty).sort().join(',') : '';
         ok(rr.s === 200 && tb.items.length === 7 && qs === ['לחם=1', 'חלב טרי=3', 'קשקבל=1'].sort().join(), 'text queries cleaned (emoji, bracket note, bullet, punctuation, double space), duplicates merged, a name without words not sent [' + qs + ']');
         const fresh = items(m.state).filter(i => i.name.includes('טרי')).map(i => i.id);
-        const lone = items(m.state).find(i => i.name === 'א'), cheese = items(m.state).find(i => i.name === '• קשקבל!!');
+        const lone = items(m.state).find(i => i.name === 'א'), cheese = items(m.state).find(i => i.name === 'קשקבל!!');
         ok(fresh.length === 2 && fresh.every(id => tj.matched.includes(id)) && tj.unlinked.map(x => x.itemId).sort().join() === [lone.id, cheese.id].sort().join(), 'matched / unlinked (a name with no searchable words, a query found nowhere)');
         ok(tj.perItem[idOf(m.state, 'חלב')].min_price === '6.20' && fresh.every(id => tj.perItem[id].min_price === '0.50'), 'a text line whose product is also a linked barcode prices only the text items (and the linked item keeps its own price)');
         const s0 = tj.stores.find(s => s.store.id === 101) || tj.stores[0];
