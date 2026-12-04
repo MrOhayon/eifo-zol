@@ -172,7 +172,13 @@ class Worker:
         conn: psycopg.Connection | None = None,
     ) -> None:
         self.config = config
-        self.redis = redis_client or redis.Redis.from_url(config.redis_url)
+        # redis-py 8 defaults socket_timeout to 5 s, which equals BLPOP's own 5 s block: an idle queue then
+        # raised TimeoutError and crash-looped the worker. The read timeout must outlast the block.
+        self.redis = redis_client or redis.Redis.from_url(
+            config.redis_url,
+            socket_timeout=config.block_timeout + 25,
+            socket_connect_timeout=10,
+        )
         self._conn = conn
         self._own_conn = conn is None
         self.stopping = False
@@ -208,7 +214,12 @@ class Worker:
         """One blocking pop plus a non-blocking drain, up to ``batch_size`` entries."""
         first: Any
         if block:
-            popped = self.redis.blpop([QUEUE_KEY], timeout=self.config.block_timeout)
+            try:
+                popped = self.redis.blpop([QUEUE_KEY], timeout=self.config.block_timeout)
+            except redis.exceptions.TimeoutError:
+                # a slow reply is an empty pop, not a reason to die (the main loop just polls again)
+                log.warning("blpop: socket timeout, treating as an empty queue")
+                return []
             if popped is None:
                 return []
             first = popped[1]
