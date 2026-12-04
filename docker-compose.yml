@@ -31,6 +31,9 @@ services:
   db:
     image: timescale/timescaledb-ha:pg16
     restart: unless-stopped
+    # Docker's default /dev/shm is 64 MB. REFRESH MATERIALIZED VIEW CONCURRENTLY over a full day of six chains
+    # needs ~90 MB of dynamic shared memory ("could not resize shared memory segment ... No space left on device").
+    shm_size: 512mb
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
