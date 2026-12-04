@@ -93,9 +93,9 @@ dbsql -Atc "SELECT 'tables=' || count(*) FROM pg_tables WHERE schemaname = 'publ
 
 בדיקת חיפוש בעברית. אם הבדיקה הזו נכשלת, החיפוש באפליקציה לא יעבוד:
 ```bash
-dbsql -c "SHOW lc_ctype" -c "CREATE EXTENSION IF NOT EXISTS pg_trgm" -c "SELECT show_trgm('חלב')"
+dbsql -c "SELECT datctype FROM pg_database WHERE datname = current_database()" -c "CREATE EXTENSION IF NOT EXISTS pg_trgm" -c "SELECT similarity('חלב', 'חלב סויה') > 0.2 AND 'חלב' % 'חלב סויה'"
 ```
-**בדיקה:** השורה האחרונה מחזירה רשימה עם אותיות עבריות, למשל `{"  ח"," חל","חלב","לב "}`. אם חוזר `{}` ריק, תעצור לפני שטוענים נתונים ותשלח לי את הפלט של `SHOW lc_ctype`. התיקון דורש ליצור את ה-volume מחדש עם locale אחר, ועדיף לעשות את זה כשהוא עוד ריק.
+**בדיקה:** השורה האחרונה מחזירה `t`. אם חוזר `f`, תעצור לפני שטוענים נתונים ותשלח לי את הפלט של השורה הראשונה (ה-ctype של בסיס הנתונים). התיקון דורש ליצור את ה-volume מחדש עם locale אחר, ועדיף לעשות את זה כשהוא עוד ריק. (את `show_trgm` אי אפשר לקרוא בעין: pg_trgm 1.6 מציג טריגרמים בעברית כקודי hex.)
 
 ## 5. מיגרציות
 ```bash

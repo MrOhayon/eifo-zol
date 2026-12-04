@@ -132,9 +132,11 @@ if [ "$TABLES" != 0 ] && [ "$ALEMBIC" = none ]; then
   die "the db has $TABLES tables but no alembic_version (a hand-made schema). Do NOT delete anything; report to the owner"
 fi
 ok "tables=$TABLES alembic=$ALEMBIC"
-TRGM=$(dbsql -Atc "CREATE EXTENSION IF NOT EXISTS pg_trgm" -c "SELECT show_trgm('חלב')" | tail -1)
-echo "$TRGM" | grep -q 'חל' || die "Hebrew search check failed: show_trgm returned '$TRGM'. lc_ctype=$(dbsql -Atc 'SHOW lc_ctype')"
-ok "Hebrew trigrams: $TRGM"
+# A functional test: under a non-UTF-8 ctype pg_trgm drops Hebrew letters and similarity is 0. (show_trgm cannot be
+# grepped: pg_trgm 1.6 prints multibyte trigrams as hex codes, e.g. {0x8c40cc,...}.)
+TRGM=$(dbsql -Atc "CREATE EXTENSION IF NOT EXISTS pg_trgm" -c "SELECT similarity('חלב', 'חלב סויה') > 0.2 AND 'חלב' % 'חלב סויה'" | tail -1)
+[ "$TRGM" = t ] || die "Hebrew search check failed: similarity('חלב','חלב סויה') test returned '$TRGM'. ctype=$(dbsql -Atc 'SELECT datctype FROM pg_database WHERE datname = current_database()')"
+ok "Hebrew trigram matching works"
 
 # ------------------------------------------------------------------ 5. migrations
 say "5. migrations"
