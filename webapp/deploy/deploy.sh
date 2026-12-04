@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Shopping list v3 — updates the EXISTING deployment in place.
-# Run as root from the unzipped package folder:  bash deploy.sh
+# Shopping list (eifo-zol webapp) — updates the EXISTING deployment in place.
+# Run as root, either from a git checkout:   sudo bash <checkout>/webapp/deploy/deploy.sh
+# or from a package built by deploy/build.py: sudo bash deploy.sh
+# The live domain is read from the server's own nginx config (or SHOP_DOMAIN=...); it is not stored in git.
 #
 # Order: checks → preflight (new server on a COPY of the data, port 3093) → backup →
 # install files → restart → verify. Nothing in production changes until the preflight passes.
@@ -14,8 +16,16 @@ WEB=/var/www/shopping
 SVC=shopping-server
 PORT=3003
 PRE_PORT=3093
-DOMAIN=shop.example.com
 HERE="$(cd "$(dirname "$0")" && pwd)"
+# app root: the package folder itself, or webapp/ when run from a git checkout (deploy.sh lives in webapp/deploy/)
+APP="$HERE"; [ -d "$APP/server" ] || APP="$(cd "$HERE/.." && pwd)"
+DOMAIN="${SHOP_DOMAIN:-}"
+if [ -z "$DOMAIN" ]; then
+  CONF=$(grep -ls "127.0.0.1:$PORT" /etc/nginx/sites-enabled/* /etc/nginx/conf.d/*.conf 2>/dev/null | head -1 || true)
+  if [ -n "$CONF" ]; then DOMAIN=$(grep -m1 -oE 'server_name[[:space:]]+[^;[:space:]]+' "$CONF" | awk '{print $2}' || true); fi
+fi
+COMMIT=package
+if git -c safe.directory='*' -C "$APP" rev-parse HEAD >/dev/null 2>&1; then COMMIT=$(git -c safe.directory='*' -C "$APP" rev-parse HEAD); fi
 TS=$(date +%Y%m%d-%H%M%S)
 BK=/root/attic/shopping-before-v3-$TS
 
@@ -38,7 +48,9 @@ say "1/7 checks"
 [ -f "$WEB/index.html" ] || die "$WEB/index.html missing"
 systemctl cat "$SVC" >/dev/null 2>&1 || die "systemd service $SVC not found"
 command -v curl >/dev/null || die "curl is required"
-(cd "$HERE" && sha256sum -c --quiet SHA256SUMS) || die "package files do not match SHA256SUMS (damaged copy?)"
+if [ -f "$HERE/SHA256SUMS" ]; then (cd "$HERE" && sha256sum -c --quiet SHA256SUMS) || die "package files do not match SHA256SUMS (damaged copy?)"; fi
+echo "source: $APP (commit $COMMIT)"
+echo "domain: ${DOMAIN:-<not found: the https check will be skipped>}"
 if ss -ltn 2>/dev/null | grep -q ":$PRE_PORT "; then die "port $PRE_PORT is busy (needed for the preflight)"; fi
 
 NODE=$(systemctl show "$SVC" -p ExecStart --value 2>/dev/null | grep -oE 'path=[^ ;]+' | head -1 | cut -d= -f2 || true)
@@ -47,7 +59,7 @@ if [ -z "${NODE:-}" ] || [ ! -x "$NODE" ]; then NODE=/opt/node/bin/node; fi
 NODE_MAJOR=$("$NODE" -p 'process.versions.node.split(".")[0]')
 echo "node: $NODE $("$NODE" -v)"
 [ "$NODE_MAJOR" -ge 18 ] || die "Node $NODE_MAJOR is too old (v3 needs Node 18+)"
-"$NODE" --check "$HERE/server/server.js" || die "server.js syntax check failed"
+"$NODE" --check "$APP/server/server.js" || die "server.js syntax check failed"
 
 SVC_USER=$(systemctl show "$SVC" -p User --value 2>/dev/null || true)
 [ -n "$SVC_USER" ] || SVC_USER=root
@@ -57,12 +69,12 @@ echo "service user: $SVC_USER"
 say "2/7 preflight: new server on a COPY of the live data (port $PRE_PORT)"
 PRE=$(mktemp -d /tmp/shop-pre.XXXXXX)
 mkdir -p "$PRE/srv/data" "$PRE/data"
-cp "$HERE/server/server.js" "$PRE/srv/server.js"
-cp "$HERE/server/data/catalog.json" "$PRE/srv/data/catalog.json"
+cp "$APP/server/server.js" "$PRE/srv/server.js"
+cp "$APP/server/data/catalog.json" "$PRE/srv/data/catalog.json"
 ln -s "$SRV/node_modules" "$PRE/srv/node_modules"
 cp -p "$SRV/db.json" "$PRE/data/db.json"
 if [ -d "$SRV/uploads" ]; then cp -a "$SRV/uploads" "$PRE/data/uploads"; fi
-PORT=$PRE_PORT WEB_DIR="$HERE/web" DATA_DIR="$PRE/data" "$NODE" "$PRE/srv/server.js" >"$PRE/log" 2>&1 &
+PORT=$PRE_PORT WEB_DIR="$APP/web" DATA_DIR="$PRE/data" "$NODE" "$PRE/srv/server.js" >"$PRE/log" 2>&1 &
 PRE_PID=$!
 PRE_OK=0
 if wait_up "$PRE_PORT"; then PRE_OK=1; sleep 2; fi   # give the catalog time to load
@@ -90,14 +102,14 @@ du -sh "$BK"
 say "4/7 install new files"
 SRV_OWN=$(stat -c %U:%G "$SRV/server.js")
 WEB_OWN=$(stat -c %U:%G "$WEB/index.html")
-cp "$HERE/server/server.js" "$SRV/server.js"
+cp "$APP/server/server.js" "$SRV/server.js"
 mkdir -p "$SRV/data"
-cp "$HERE/server/data/catalog.json" "$SRV/data/catalog.json.new"
+cp "$APP/server/data/catalog.json" "$SRV/data/catalog.json.new"
 mv -f "$SRV/data/catalog.json.new" "$SRV/data/catalog.json"
 chown "$SRV_OWN" "$SRV/server.js" "$SRV/data" "$SRV/data/catalog.json"
 chmod 644 "$SRV/server.js" "$SRV/data/catalog.json"
 chmod 755 "$SRV/data"
-cp -r "$HERE/web/." "$WEB/"
+cp -r "$APP/web/." "$WEB/"
 chown -R "$WEB_OWN" "$WEB"
 find "$WEB" -type d -exec chmod 755 {} +
 find "$WEB" -type f -exec chmod 644 {} +
@@ -132,7 +144,9 @@ check "manifest served"            "curl -fsI http://127.0.0.1:$PORT/manifest.we
 check "server log says v3"         "journalctl -u $SVC -n 50 --no-pager | grep -q 'v3'"
 check "catalog loaded"             "journalctl -u $SVC -n 50 --no-pager | grep -qE 'catalog: [0-9]+ products'"
 check "migration backup exists"    "[ -f $SRV/db.json.pre-v2 ]"
-check "https through nginx"        "curl -fs https://$DOMAIN/ | grep -q 'css/app.css'"
+if [ -n "$DOMAIN" ]; then check "https through nginx"        "curl -fs https://$DOMAIN/ | grep -q 'css/app.css'"; fi
+echo "$COMMIT" > "$SRV/.deployed"
+echo "deployed commit: $COMMIT (written to $SRV/.deployed)"
 
 # ---------------------------------------------------------------- 7. done
 say "7/7 done"

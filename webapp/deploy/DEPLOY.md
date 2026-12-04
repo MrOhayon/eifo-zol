@@ -2,15 +2,18 @@
 
 **מה זה:** עדכון של האתר הקיים `https://shop.example.com` לגרסה v3. הפריסה כבר קיימת: שירות `shopping-server` (Node על 127.0.0.1:3003), קבצי שרת ב-`/opt/shopping-server`, קבצי אתר ב-`/var/www/shopping`, ו-nginx כ-proxy. **מחליפים רק קבצים.** לא מתקינים, לא משנים הגדרות.
 
-## מה בחבילה
-| קובץ | לאן |
+## המקור: git
+הקוד נפרס מהריפו `MrOhayon/eifo-zol`, מהתיקייה `webapp/` בענף `main`. על השרת יש checkout אחד ב-`/opt/eifo-zol`, ואותו checkout משמש גם את איפה זול עצמו. פורסים רק קומיטים שכבר נמצאים ב-`origin/main`. הקומיט שנפרס נרשם ב-`/opt/shopping-server/.deployed`.
+
+| בריפו | לאן |
 |---|---|
-| `server/server.js` | `/opt/shopping-server/server.js` |
-| `server/data/catalog.json` | `/opt/shopping-server/data/catalog.json` (חדש: קטלוג מוצרים מהסופר) |
-| `web/` | `/var/www/shopping/` (כולל `css/` ו-`js/` חדשים) |
-| `deploy.sh` | מבצע את כל העדכון |
-| `rollback.sh` | מחזיר לגרסה הקודמת |
-| `SHA256SUMS` | בדיקת שלמות החבילה |
+| `webapp/server/server.js` | `/opt/shopping-server/server.js` |
+| `webapp/server/data/catalog.json` | `/opt/shopping-server/data/catalog.json` |
+| `webapp/web/` | `/var/www/shopping/` |
+| `webapp/deploy/deploy.sh` | מבצע את העדכון |
+| `webapp/deploy/rollback.sh` | מחזיר לגרסה הקודמת |
+
+הדומיין לא נשמר ב-git. `deploy.sh` קורא אותו מקובץ ה-nginx של האתר (זה שמפנה ל-`127.0.0.1:3003`), ואפשר גם לתת אותו ידנית עם `SHOP_DOMAIN=...`.
 
 ## אסור
 - לגעת ב-`db.json` (נתונים חיים של המשפחה), לפתוח, לערוך או להעתיק אותו החוצה.
@@ -19,15 +22,16 @@
 - לגעת בשירותים אחרים על השרת.
 
 ## צעדים
-1. להעתיק את `shopping-list-v3.zip` לשרת, ל-`/root/`.
-2. להריץ:
-   ```bash
-   cd /root && rm -rf shopping-list-v3 && unzip -q shopping-list-v3.zip -d shopping-list-v3 && cd shopping-list-v3 && bash deploy.sh 2>&1 | tee /root/shopping-v3-deploy.log
-   ```
-3. לחכות לשורה האחרונה: `RESULT: OK`.
+```bash
+[ -d /opt/eifo-zol/.git ] || sudo git clone https://github.com/MrOhayon/eifo-zol.git /opt/eifo-zol
+cd /opt/eifo-zol && sudo git fetch origin && sudo git checkout <commit מהמשימה>   # או: git pull --ff-only
+sudo bash /opt/eifo-zol/webapp/deploy/deploy.sh 2>&1 | tee /root/shopping-deploy.log
+cat /opt/shopping-server/.deployed     # הקומיט שנפרס
+```
+בסוף צריכה להופיע השורה `RESULT: OK`. חבילת zip (`python webapp/deploy/build.py`) עדיין עובדת באותו אופן, למי שאין לו git על השרת.
 
 ## מה הסקריפט עושה
-1. **בדיקות:** הרצה כ-root, הפריסה הקיימת במקום, Node 18 ומעלה, שלמות החבילה.
+1. **בדיקות:** הרצה כ-root, הפריסה הקיימת במקום, Node 18 ומעלה, ושלמות החבילה, אם הורצה מ-zip.
 2. **הרצת ניסיון:** מריץ את השרת החדש על **עותק** של הנתונים בפורט 3093. אם זה נכשל, הסקריפט עוצר **לפני שנגע במשהו**.
 3. **גיבוי:** הכול נשמר ל-`/root/attic/shopping-before-v3-<תאריך>`.
 4. **התקנה:** מעתיק את הקבצים ושומר על הבעלים וההרשאות הקיימים.
