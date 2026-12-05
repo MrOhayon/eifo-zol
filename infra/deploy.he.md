@@ -266,6 +266,28 @@ docker compose ps && curl -fsS http://127.0.0.1:8090/v1/health; echo
 
 אם `git pull` שינה את `infra/nginx/eifo-zol.conf` (בדיקה: `git diff --stat HEAD@{1} -- infra/nginx`), מעבירים אותו לשרת לפי ההוראות שבסוף שלב 8.
 
+### עדכון שדורש טעינה מחדש של הנתונים
+יש עדכונים שמשנים את האופן שבו ה-parser שומר מוצרים (שמות מאוחדים, העמודה `alt_names`, קודי PLU של הרשת, קוד הסניף מתוך שם הקובץ). המיגרציה רצה לבד בשלב 12, אבל הנתונים שכבר נמצאים ב-DB לא מתעדכנים מעצמם. העדכון שמוסיף את `scraper/tools/reload_latest.py` הוא עדכון כזה.
+
+מריצים את הפקודות אחרי שלב 12, לפי הסדר. כל כלי מריצים קודם בלי `--apply`, שזו ריצה יבשה שרק מדפיסה, ורק אחר כך עם `--apply`:
+```bash
+cd /opt/eifo-zol
+docker compose --profile scraper stop parser-worker scraper   # הקבצים החדשים מחכים בתור ב-Redis ובארכיון
+docker compose run --rm parser-worker python -m scraper.tools.fix_store_codes
+docker compose run --rm parser-worker python -m scraper.tools.fix_store_codes --apply
+docker compose run --rm parser-worker python -m scraper.tools.rekey_chain_plu
+docker compose run --rm parser-worker python -m scraper.tools.rekey_chain_plu --apply
+docker compose run --rm parser-worker python -m scraper.tools.reload_latest
+docker compose run --rm parser-worker python -m scraper.tools.reload_latest --apply
+docker compose up -d                       # אם הסקרייפר פעיל בשרת: docker compose --profile scraper up -d
+docker compose ps && curl -fsS http://127.0.0.1:8090/v1/health; echo
+```
+**בדיקה:**
+- אם `fix_store_codes` או `rekey_chain_plu` כותבים בריצה היבשה ש-`no ...` (אין מה לתקן), מדלגים על ה-`--apply` שלהם.
+- הריצה היבשה של `reload_latest` מדפיסה שורה לכל רשת עם מספר הקבצים מסוג Stores, ‏PriceFull ו-PromoFull. מספר ה-PriceFull צריך להיות קרוב למספר הסניפים של הרשת.
+- `reload_latest --apply` טוען מחדש, לכל סניף, את ה-PriceFull וה-PromoFull האחרונים מהארכיון (ברירת מחדל: היומיים האחרונים). זה יכול לקחת עד כשעה. בסוף הוא מדפיס שורה לכל רשת עם מספר הקבצים לפי סטטוס. מספר גבוה של `stale price records` הוא תקין: המחירים כבר מעודכנים, ורק המוצרים נכתבים מחדש.
+- אם בסוף מופיעות שורות `failed`, מריצים שוב את `reload_latest --apply`. אפשר להריץ אותו שוב בבטחה.
+
 ## 13. תחזוקה ופקודות שימושיות
 ```bash
 docker compose logs -f --tail=100 api                  # לוג ה-API

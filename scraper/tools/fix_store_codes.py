@@ -24,7 +24,7 @@ name's store code and, with ``--apply``, in one transaction:
    and clears their ``sha256``, so the next delivery of the same files is loaded again.
 
 Then it refreshes ``current_prices`` and ``yearly_min``. The stores' data comes back
-with the next hourly files (or reload them with ``process_file(..., force=True)``).
+with the next hourly files (or reload them now with ``scraper.tools.reload_latest``).
 Without ``--apply`` it only prints what it would do. It is safe to run again: once the
 rows are fixed nothing matches.
 
@@ -32,6 +32,15 @@ Run from the repo root, with ``DATABASE_URL`` set::
 
     python -m scraper.tools.fix_store_codes            # dry run
     python -m scraper.tools.fix_store_codes --apply
+
+On the server (compose: the ``parser-worker`` service runs the app image, which has the
+``scraper`` package and ``DATABASE_URL``)::
+
+    docker compose run --rm parser-worker python -m scraper.tools.fix_store_codes
+    docker compose run --rm parser-worker python -m scraper.tools.fix_store_codes --apply
+
+Order after a deploy that needs it: migrations (``docker compose up -d``), this tool,
+``scraper.tools.rekey_chain_plu``, then ``scraper.tools.reload_latest`` (infra/deploy.he.md).
 """
 
 from __future__ import annotations

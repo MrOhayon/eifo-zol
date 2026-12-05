@@ -22,7 +22,7 @@ from __future__ import annotations
 import re
 from decimal import Decimal
 
-from app.services.basket_match import pack_count
+from app.services.basket_match import pack_count, token_forms
 
 CUT_WIDTH = 20
 """The width at which some chains cut names."""
@@ -99,6 +99,47 @@ def display_size(
     return unit_qty, unit_type
 
 
+_NAME_WORD = re.compile("[0-9A-Za-zא-ת%]+")
+_ALT_SEP = " | "
+
+
+def _asked_words(name: str, tokens: list[str]) -> int:
+    """How many of ``tokens`` (each with its Hebrew forms) are words of ``name``."""
+    words = {w.lower() for w in _NAME_WORD.findall(name)}
+    return sum(
+        1
+        for token in tokens
+        if words & {f.lower() for f in token_forms(token)} or token.lower() in words
+    )
+
+
+def fuller_name(name: str | None, alt_names: str | None, q: str | None) -> str | None:
+    """Another chain's spelling to show instead of a name cut at :data:`CUT_WIDTH`
+    ("תרכובת מזון לתינוקות", "מרבה סלים דליס שוקול") when it names more words of ``q``
+    ("נוטרילון שלב 1 800 גרם"); ``name`` otherwise. Ties go to a spelling that is not
+    cut itself, then to the longer one."""
+    if not name or not alt_names or not q or len(name) != CUT_WIDTH:
+        return name
+    tokens = [t for t in _NAME_WORD.findall(q) if t]
+    if not tokens:
+        return name
+    own = _asked_words(name, tokens)
+    best: tuple[int, bool, int] | None = None
+    chosen = name
+    for spelling in alt_names.split(_ALT_SEP):
+        spelling = spelling.strip()
+        if not spelling or spelling == name:
+            continue
+        key = (
+            _asked_words(spelling, tokens),
+            len(spelling) != CUT_WIDTH,
+            len(spelling),
+        )
+        if key[0] > own and (best is None or key > best):
+            best, chosen = key, spelling
+    return chosen
+
+
 def display_manufacturer(value: str | None) -> str | None:
     """A manufacturer without a trailing (possibly cut) "בע\"מ"."""
     if value is None:
@@ -114,4 +155,4 @@ def display_manufacturer(value: str | None) -> str | None:
     return text or value
 
 
-__all__ = ["display_manufacturer", "display_name", "display_size"]
+__all__ = ["display_manufacturer", "display_name", "display_size", "fuller_name"]

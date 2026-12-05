@@ -171,6 +171,11 @@ AMOUNT_CLOSE = 0.1
 MAX_AMOUNT_PACKS = 4
 """An amount ("500 גרם" of salmon) prefers products that need at most this many packs
 (or are at most this many times bigger): a weighed fillet over five 100 g smoked packs."""
+REF_PRICEY_FACTOR = 2.0
+"""A weighed substitute whose price per kg is above this many times the reference's
+(its median shelf price over its size) ranks after every other plain substitute of the
+store, whatever its bucket: "סלמון הילטון" at 225 per kg never stands in for a salmon
+fillet weighed at 70."""
 PRICEY_FACTOR = 2.0
 """A substitute whose price per g / ml / unit is above this many times the store's median
 for the item ranks after the others of its tier: a ₪52.90 220 g premium jar never stands
@@ -407,6 +412,8 @@ CARE_QUERY_WORDS = frozenset(
 
 _CANDY_WORDS = ("שוקולד", "בשוקולד", "חנוכיה", "הפתעה", "קינדר", "ממתק", "פסחא")
 _POACHED_WORDS = ("עלומות", "עלומה", "עלומים", "ביצות")
+_SPREAD_SNACK_WORDS = ("ביסקוויט", "ביסקויט", "ביסקוויטים", "ריידי", "go", "GO", "גו")
+_LETTERS_CLASS = "A-Za-zא-ת"
 COMPOUND_EXCLUDES = (
     (
         frozenset({"תפוח", "תפוחי", "תפוחים"}),
@@ -423,6 +430,19 @@ COMPOUND_EXCLUDES = (
         frozenset({"ביצים", "ביצה", "ביצי", "ביץ"}),
         frozenset(_POACHED_WORDS),
         f"(^|[^{WORD_CLASS}])(?:{'|'.join(_POACHED_WORDS)})($|[^{WORD_CLASS}])",
+    ),
+    (
+        # The spread, not the brand's biscuits or snack packs ("נוטלה ביסקוויט",
+        # "נוטלה בי ריידי", "נוטלה & GO").
+        frozenset({"נוטלה"}),
+        frozenset(_SPREAD_SNACK_WORDS),
+        f"(^|[^{_LETTERS_CLASS}])(?:{'|'.join(_SPREAD_SNACK_WORDS)})($|[^{_LETTERS_CLASS}])",
+    ),
+    (
+        # Jam, not dulce de leche or onion relish ("ריבת חלב", "ריבת בצל").
+        frozenset({"ריבה"}),
+        frozenset({"חלב", "בצל"}),
+        f"(^|[^{WORD_CLASS}])ריבת\\s+(?:חלב|בצל)($|[^{WORD_CLASS}])",
     ),
 )
 """``(words, needed, regex)``: when ``q`` has one of ``words`` but none of ``needed``,
@@ -493,6 +513,9 @@ DEMOTED_WORDS = (
     "פיקנטית",
     "פיקנטיים",
     "פיקנטיות",
+    # Ready for the microwave: a small prepared bag, not the produce.
+    "למיקרוגל",
+    "במיקרוגל",
     # Cans: a "שישית מירינדה" is six 1.5 L bottles, not "מירינדה פחיות 6*330".
     "פחית",
     "פחיות",
@@ -552,9 +575,11 @@ DEMOTED_WORDS = (
     "בציפוי",
     "מצופה",
     "מצופים",
-    # Small or kids' versions.
+    # Small or kids' versions; a snack pack is not the jar ("נוטלה & GO").
     "בקטנה",
     "מיני",
+    "go",
+    "גו",
     "תינוק",
     "לתינוק",
     "תינוקות",
@@ -577,6 +602,32 @@ DEMOTED_WORDS = (
 RED_MEAT_WORDS = frozenset({"בשר", "סטייק", "סטייקים", "אנטריקוט", "טחון"})
 POULTRY_WORDS = ("עוף", "הודו", "פרגית", "פרגיות", "חזה", "פטם")
 """Plain "בשר טחון" / "סטייקים" means beef: poultry is demoted unless ``q`` names it."""
+STEAK_WORDS = frozenset({"סטייק", "סטייקים", "אנטריקוט"})
+NOT_BEEF_WORDS = (
+    *POULTRY_WORDS,
+    "בורגר",
+    "המבורגר",
+    "אלתית",
+    "בקלה",
+    "מוסר",
+    "מושט",
+    "אמנון",
+    "דניס",
+    "לברק",
+    "הייק",
+    "נסיכה",
+    "נסיכת",
+    "הנילוס",
+    "טילפיה",
+    "פנגסיוס",
+    "פורל",
+)
+"""A "steak" of chicken, fish or a burger ("סטייק פרגיות עוף", "סטייק אלתית") is no
+beef steak: never a match for a steak ``q`` that names none of these words (a store
+without beef steak shows the item missing)."""
+BRAND_TAILS = {"עוף": ("טוב",)}
+"""A word that, followed by one of these, is a brand rather than the thing: plain
+"עוף" is chicken, not "עוף טוב צונגו רצועות" (deli strips of the brand "עוף טוב")."""
 MEAT_WORDS = RED_MEAT_WORDS | frozenset(
     {*POULTRY_WORDS, "שניצל", "שניצלים", "המבורגר", "המבורגרים", "קציצות", "קבב"}
 )
@@ -659,12 +710,38 @@ FROZEN_WORDS = (
     "מוקפאות",
     "סנפרוסט",
 )
+_SMALL_PEPPER_WORDS = (
+    "צומה",
+    "טינקרבל",
+    "שיפקונית",
+    "חריפים",
+    "חריפה",
+    "ננס",
+    "סנאק",
+)
 QUALIFIER_DEMOTES = {
     "כרוב": ("אדום", "סגול", "ניצנים", "ניצני"),
     "בצל": ("סגול", "אדום"),
+    # Plain "פלפל" is a bell pepper, not snack, mini or hot peppers.
+    "פלפל": _SMALL_PEPPER_WORDS,
+    "פלפלים": _SMALL_PEPPER_WORDS,
+    "עוף": (
+        "טחון",
+        "שניצל",
+        "נקניק",
+        "נקניקיות",
+        "פסטרמה",
+        "קורנביף",
+        "סלמי",
+        "כבד",
+        "כבדי",
+        "לבבות",
+        "קורניש",
+    ),
 }
-"""Plain "כרוב" is white cabbage, plain "בצל" a yellow onion: the coloured one is a
-variant unless ``q`` names the colour."""
+"""Plain "כרוב" is white cabbage, plain "בצל" a yellow onion, plain "עוף" a chicken (not
+ground chicken or a deli product): the qualified one is a variant unless ``q`` names
+it."""
 
 _PACK_SPELLINGS = {
     6: ("שישיה", "שישייה", "שישית", "שישיית", "שישיות", "שישייות"),
@@ -693,6 +770,9 @@ TOKEN_SYNONYMS = {
     # Both spellings are common: "מים מינרלים מי עדן", "נביעות+ מים מינרליים".
     "מינרלים": ("מינרליים",),
     "מינרליים": ("מינרלים",),
+    # Jam is named in the construct form or as a confiture ("טרו ריבת תות",
+    # "קונפיטורת משמש"); "ריבת חלב" is excluded (:data:`COMPOUND_EXCLUDES`).
+    "ריבה": ("ריבת", "קונפיטורה", "קונפיטורת"),
 }
 """Words that name the same thing; each also matches the others."""
 PHRASE_SYNONYMS = {
@@ -705,6 +785,8 @@ PHRASE_SYNONYMS = {
     "ג'ל כביסה": ("נוזל כביסה",),
     "נייר מגבת": ("מגבות נייר",),
     "מגבות נייר": ("נייר מגבת",),
+    # Pads are named by the brand that leads the shelf, without "היגייניות".
+    "תחבושות היגייניות": ("אולוויז תחבושות", "תחבושות"),
 }
 """Other names of a product: they fill the stores where ``q`` itself matches nothing, or
 only a variant ("קולה זירו" for "קולה" where "קוקה-קולה" is sold)."""
@@ -867,11 +949,18 @@ _START = r"^(?:[0-9]+\s+|[0-9]+(?=[A-Za-zא-ת]))?"
 "42טיטולים פרימיום" with "טיטולים")."""
 
 
-def _token_regex(token: str, forms: tuple[str, ...]) -> str:
+def _token_regex(
+    token: str, forms: tuple[str, ...], not_before: Sequence[str] = ()
+) -> str:
     """Whole-word regex of one token; a pack word also matches "6*330" / "330*6"; a size
-    word may be glued to its number ("מידה3")."""
+    word may be glued to its number ("מידה3"). ``not_before``: words that must not
+    follow it (a brand: "עוף" never as the "עוף" of "עוף טוב")."""
     right = "($|[^A-Za-zא-ת])" if token in SIZE_WORDS else _right(token)
-    word = _left(token) + _alternatives(forms) + right
+    guard = ""
+    if not_before:
+        tails = "|".join(regex_escape(w) for w in not_before)
+        guard = f"(?![\\s\\-־]+(?:{tails})($|[^A-Za-zא-ת]))"
+    word = _left(token) + _alternatives(forms) + guard + right
     count = PACK_WORDS.get(token)
     if count is None:
         return word
@@ -926,6 +1015,10 @@ class QueryPatterns:
     similar_bucket: int = 2
     """Worst bucket a substitute may come from (:data:`SIMILAR_MAX_BUCKET`, or
     :data:`KIND_MAX_BUCKET` for a care or cleaning product named by its kind)."""
+    hidden_packs: bool = False
+    """``q`` names no pack and the item asks for a few: a drink whose volume is a
+    hidden pack (:data:`HIDDEN_PACK_ML`: "קוקה קולה משקה קולה" filed as 9 L) is a
+    variant, as a named multi-pack is. Six waters may still be that pack."""
 
 
 def query_patterns(
@@ -934,12 +1027,15 @@ def query_patterns(
     single_units: bool = False,
     hint: SizeHint | None = None,
     split_sizes: bool = True,
+    few: bool = False,
 ) -> QueryPatterns | None:
     """Patterns for ``q``; None when nothing is left after normalization.
 
     ``single_units``: also exclude multi-pack names (the qty is already multiplied).
     ``hint``: a size to use when ``q`` itself names none (the item's "750 גרם").
     ``split_sizes``: False keeps a size in ``q`` as name tokens (search).
+    ``few``: the item asks for fewer than :data:`FEW_ITEMS` ("קולה" x 1): a hidden
+    pack is a variant (:attr:`QueryPatterns.hidden_packs`).
     """
     q = normalize_query(q)
     if not q:
@@ -972,9 +1068,19 @@ def query_patterns(
     # A baby product ("שמן תינוקות") is body care itself: "שמן גוף לתינוק" is the item.
     if not asked & (set(CARE_WORDS) | CARE_QUERY_WORDS | set(_BABY_WORDS)):
         excludes.append(_words_regex(CARE_WORDS))
+    if asked & STEAK_WORDS and not asked & set(NOT_BEEF_WORDS):
+        excludes.append(_words_regex(NOT_BEEF_WORDS))
     if single_units:
         excludes.append(_PACK_MARKERS)
     exclude = "|".join(x for x in excludes if x) or None
+    head = head_index(tokens)
+    brand_guard = {
+        k: tails
+        for k, t in enumerate(tokens)
+        if k == head
+        for tails in [tuple(w for w in BRAND_TAILS.get(t, ()) if w not in asked)]
+        if tails
+    }
     demoted = [w for w in DEMOTED_WORDS if w not in asked]
     if asked & RED_MEAT_WORDS:
         demoted += [w for w in POULTRY_WORDS if w not in asked]
@@ -986,18 +1092,23 @@ def query_patterns(
         if word in tokens:
             demoted += [w for w in others if w not in asked]
     demote = _words_regex(demoted)
-    if not single_units and not any(
+    demote_packs = not single_units and not any(
         t in PACK_WORDS or t in GENERIC_PACK_WORDS for t in tokens
-    ):
+    )
+    if demote_packs:
         demote = _PACK_MARKERS if demote is None else f"{demote}|{_PACK_MARKERS}"
     return QueryPatterns(
         q=q,
+        hidden_packs=demote_packs and few,
         case_insensitive=_LATIN.search(q) is not None,
         likes=tuple(
             "%" if t in PACK_WORDS else f"%{like_escape(_common_prefix(f))}%"
             for t, f in zip(tokens, forms, strict=True)
         ),
-        tokens=tuple(_token_regex(t, f) for t, f in zip(tokens, forms, strict=True)),
+        tokens=tuple(
+            _token_regex(t, f, brand_guard.get(k, ()))
+            for k, (t, f) in enumerate(zip(tokens, forms, strict=True))
+        ),
         exact=f"^{start[len(_START) :]}{phrase}[^{WORD_CLASS}]*$",
         prefix=start + phrase + right,
         head=start + _alternatives(forms[core[0]]) + _right(tokens[core[0]]),
@@ -1193,11 +1304,22 @@ def preferred_query(q: str) -> str | None:
 
 
 _PACK_TIMES = re.compile(r"([0-9]+(?:[.,][0-9]+)?)\s*[*xX×]\s*([0-9]+(?:[.,][0-9]+)?)")
-_PACK_UNITS = re.compile(r"(?<![0-9.])([0-9]+)\s*(?:יח[א-ת]*|ביצים|ביצי)(?![א-ת])")
-"""A count of units: "12 יח", "6 יחידות", a cut "6 יחיד" ("לחמניות אנג'ל 6 יחיד")."""
+_PACK_UNITS = re.compile(
+    r"(?<![0-9.])([0-9]+)\s*(?:יח[א-ת]*|ביצים|ביצי)(?![א-ת])"
+    r"|(?<=\s)([0-9]{1,2})י$"
+)
+"""A count of units: "12 יח", "6 יחידות", a cut "6 יחיד" ("לחמניות אנג'ל 6 יחיד"),
+"יח" cut after its first letter at the end of a name ("טונה פוסידון במים 4י")."""
 _LEADING_COUNT = re.compile(r"^([0-9]+)\s*(ביצ[א-ת]*|[א-ת]+(?:ים|ות))(?![א-ת])")
 """A leading count of a plural noun ("30 ביצים L", "10 פיתות", glued "8פיתות"), not "7
 אפ" or "2 ליטר"."""
+_GLUED_CONSTRUCT_COUNT = re.compile(r"^([0-9]{1,2})([א-ת]{3,}י)[.\s]")
+"""A count glued to a construct plural that opens the name ("4מגבוני.לתינוק" is four
+packs of wipes)."""
+_SLASH_COUNT = re.compile(r"[0-9]\s*(?:ג|גר|גרם|מל|מ\"ל|ל|ליטר)\s+1/([0-9]{1,2})$")
+"""A pack of N written "1/N" right after the size of one piece ("טונה במים 140ג 1/4",
+"לף בראון בקבוק 330מ"ל 1/6"): ``unit_qty`` is the size of one piece. Not a bare "1/3"
+("גסטרונום נירוסטה 1/3" is a tray size)."""
 _PACK_NAME_WORDS = (("שמיני", 8), ("שישי", 6), ("רביעי", 4), ("שלישי", 3))
 MAX_PACK_COUNT = 60
 _TRAILING_COUNT = re.compile(r"(?<![0-9.,*xX×])\s([0-9]{1,2})$")
@@ -1209,6 +1331,9 @@ _TRAILING_COUNTS = frozenset({2, 3, 4, 6, 8, 9, 10, 12, 18, 24})
 MAX_BOTTLE_ML = _BOTTLE_ML[1]
 HIDDEN_PACK_ML = {9000: 6}
 """Drink volumes that are always a pack of bottles (9 L = 6 x 1.5 L)."""
+FEW_ITEMS = 3
+"""An item asking for fewer than this many ("קולה" x 2) wants single bottles, not a
+pack whose volume hides six of them."""
 
 
 def _trailing_bottles(
@@ -1218,6 +1343,10 @@ def _trailing_bottles(
     bottles ("מי עדן 6" at 9 L = 6 x 1.5 L; "מים 2" at 2 L is a size, not a count)."""
     match = _TRAILING_COUNT.search(name.strip())
     if match is None or unit_qty is None or unit_qty <= 0:
+        return None
+    before = name.strip()[: match.start()].split()
+    if before and before[-1] in SIZE_WORDS:
+        # "שמן זית כתית מספר 2" is a grade, not two bottles.
         return None
     count = int(match.group(1))
     if count not in _TRAILING_COUNTS:
@@ -1274,11 +1403,19 @@ def pack_count(
     if found is None:
         units = _PACK_UNITS.search(text_)
         if units:
-            found = int(units.group(1))
+            found = int(units.group(1) or units.group(2))
     if found is None:
         lead = _LEADING_COUNT.match(text_)
         if lead and _unit_of(lead.group(2)) is None:
             found = int(lead.group(1))
+    if found is None:
+        glued = _GLUED_CONSTRUCT_COUNT.match(text_)
+        if glued and _unit_of(glued.group(2)) is None:
+            found = int(glued.group(1))
+    if found is None:
+        slash = _SLASH_COUNT.search(text_.strip())
+        if slash:
+            found = int(slash.group(1))
     if found is None:
         found = _pieces_by_size(text_, unit_qty, unit_type)
     if found is None:
@@ -1402,6 +1539,21 @@ def _hint_sql(i: int, pat: QueryPatterns, params: dict[str, object]) -> str:
 
 _ALT_FLAVOUR = "(^|[^א-ת])ב?טעם[ +-]+(?!טבעי)[א-ת]"
 """A flavour in a spelling of ``alt_names`` ("טעם תפוח"), not "בטעם טבעי"."""
+
+
+def alt_flavour_regex(q: str) -> str:
+    """:data:`_ALT_FLAVOUR` without the flavours ``q`` names: "דוריטוס בטעם חמוץ" is
+    the plain "דוריטוס חמוץ חריף", not another flavour of it."""
+    words = sorted(
+        {t for t in normalize_query(q).split(" ") if _HEBREW_WORD.fullmatch(t)},
+        key=lambda w: (-len(w), w),
+    )
+    if not words:
+        return _ALT_FLAVOUR
+    asked = "|".join(regex_escape(w) for w in words)
+    return f"(^|[^א-ת])ב?טעם[ +-]+(?!טבעי|(?:{asked})($|[^א-ת]))[א-ת]"
+
+
 _PACK_FIT_COUNTS = (4, 6, 12, 24)
 _MULTI_PACK = _PACK_MARKERS + r"|\s[0-9]{1,2}($|\s\|)"
 """A multi-pack in any spelling: "6*500", "שישייה", "מי עדן 6"."""
@@ -1497,10 +1649,17 @@ def _item_sql(i: int, pat: QueryPatterns, params: dict[str, object]) -> tuple[st
     if pat.demote is not None:
         params[f"d{i}"] = pat.demote
         demoted = f"(p.name_he ~* :d{i})"
+    if pat.hidden_packs:
+        # A six-pack whose name hides the count (9 L of cola) is no single item.
+        params[f"hp{i}"] = sorted(HIDDEN_PACK_ML)
+        demoted = (
+            f"({demoted} OR coalesce(NOT p.is_weighted AND ({_DIM_SQL}) = 'v'"
+            f" AND round(({_SIZE_SQL})::numeric) = ANY(:hp{i}), FALSE))"
+        )
     if not {"טעם", "בטעם"} & set(pat.q.split(" ")):
         # A flavour only another chain spells out ("נביעות+ מים מינרליים" is
         # "נביעות+טעם תפוח 1.5 ליטר" elsewhere); "בטעם טבעי" is the plain one.
-        params[f"fl{i}"] = _ALT_FLAVOUR
+        params[f"fl{i}"] = alt_flavour_regex(pat.q)
         demoted = f"({demoted} OR coalesce(p.alt_names ~ :fl{i}, FALSE))"
     hint_dist = _hint_sql(i, pat, params)
     # A volume ("1.5 ליטר" of cola) prefers a bottle of that size when it is sold at
@@ -1585,7 +1744,7 @@ def _item_sql(i: int, pat: QueryPatterns, params: dict[str, object]) -> tuple[st
           AND cp.price >= :min_price
     ),
     ref{i} AS MATERIALIZED (
-        SELECT barcode, bucket, dim, size
+        SELECT barcode, bucket, dim, size, med
         FROM (
             SELECT w.*,
                    sum(w.n) OVER grp AS dim_n,
@@ -1660,11 +1819,11 @@ def _item_sql(i: int, pat: QueryPatterns, params: dict[str, object]) -> tuple[st
                o.alt_only,
                rank() OVER (PARTITION BY o.store_id
                             ORDER BY o.exact DESC, o.demoted, o.amount_bad, o.size_miss,
-                                     o.tier, o.alt_only, o.alt_extra, o.pricey,
-                                     o.size_distance) AS rk,
+                                     o.ref_pricey, o.tier, o.alt_only, o.alt_extra,
+                                     o.pricey, o.size_distance) AS rk,
                row_number() OVER (PARTITION BY o.store_id
                                   ORDER BY o.exact DESC, o.demoted, o.amount_bad,
-                                           o.size_miss, o.tier, o.alt_only,
+                                           o.size_miss, o.ref_pricey, o.tier, o.alt_only,
                                            o.alt_extra, o.pricey,
                                            o.size_distance, o.price, o.barcode) AS rn
         FROM (
@@ -1677,7 +1836,14 @@ def _item_sql(i: int, pat: QueryPatterns, params: dict[str, object]) -> tuple[st
                    -- A premium jar far above what the store charges for the item.
                    COALESCE(o.size > 0
                             AND o.price / o.size::float8 > u.mu * {PRICEY_FACTOR},
-                            FALSE) AS pricey
+                            FALSE) AS pricey,
+                   -- Weighed and far dearer per kg than the reference: a deli
+                   -- salmon at 225 per kg where the store weighs fillets at 70. (A
+                   -- small pack is dearer per kg by nature: only weighed goods.)
+                   COALESCE(o.weighed AND o.dim = r.dim AND o.size > 0 AND r.size > 0
+                            AND o.price / o.size::float8
+                                > r.med / r.size::float8 * {REF_PRICEY_FACTOR},
+                            FALSE) AS ref_pricey
             FROM offers{i} o CROSS JOIN ref{i} r
             LEFT JOIN unit{i} u ON u.store_id = o.store_id AND u.dim = o.dim
             WHERE o.in_range
@@ -1702,6 +1868,7 @@ def match_queries(
     store_ids: Iterable[int],
     hints: Sequence[SizeHint | None] | None = None,
     ref_store_ids: Iterable[int] | None = None,
+    few: Sequence[bool] | None = None,
 ) -> list[dict[int, list[Candidate]]]:
     """Per query (same order): ``store_id -> candidates`` (one when exact, else ties).
 
@@ -1713,19 +1880,22 @@ def match_queries(
     falls back to the first of its :func:`reduced_queries` that some store matches;
     those candidates are never ``exact``. ``ref_store_ids``: the stores the reference
     product is chosen among (default ``store_ids``; the caller passes a wider area so
-    that a store's product does not change with the radius alone).
+    that a store's product does not change with the radius alone). ``few``: per query,
+    the item asks for only a few (:func:`query_patterns`).
     """
     ids = sorted(set(store_ids))
     if not ids:
         return [{} for _ in queries]
     ref_ids = sorted(set(ids) | set(ref_store_ids or ()))
     hint_of = list(hints) if hints is not None else [None] * len(queries)
+    few_of = list(few) if few is not None else [False] * len(queries)
     queries = [without_containers(q) for q in queries]
     # "קולה" is matched as "קוקה קולה" first; the words as typed only fill stores.
     preferred = [preferred_query(q) for q in queries]
     primary = [p or q for p, q in zip(preferred, queries, strict=True)]
     patterns: list[QueryPatterns | None] = [
-        query_patterns(q, hint=h) for q, h in zip(primary, hint_of, strict=True)
+        query_patterns(q, hint=h, few=f)
+        for q, h, f in zip(primary, hint_of, few_of, strict=True)
     ]
     # Alternatives that fill single stores: (query index, qty factor).
     alt_of: list[tuple[int, int]] = []
@@ -1741,7 +1911,9 @@ def match_queries(
             others.append(queries[index])
         for other in others:
             alt_of.append((index, 1))
-            patterns.append(query_patterns(other, hint=hint_of[index]))
+            patterns.append(
+                query_patterns(other, hint=hint_of[index], few=few_of[index])
+            )
     found = _run(session, patterns, ids, ref_ids)
     result = found[: len(queries)]
     for (index, factor), alt in zip(alt_of, found[len(queries) :], strict=True):
@@ -1764,7 +1936,12 @@ def match_queries(
         for query, factor in reduced_queries(q):
             retry.append((index, factor))
             reduced.append(
-                query_patterns(query, single_units=factor > 1, hint=hint_of[index])
+                query_patterns(
+                    query,
+                    single_units=factor > 1,
+                    hint=hint_of[index],
+                    few=few_of[index] and factor == 1,
+                )
             )
     if not retry:
         return result

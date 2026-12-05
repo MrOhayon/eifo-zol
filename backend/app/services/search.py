@@ -107,7 +107,12 @@ from app.services.basket_match import (
     token_forms,
 )
 from app.services.geo import in_range_stores
-from app.services.names import display_manufacturer, display_name, display_size
+from app.services.names import (
+    display_manufacturer,
+    display_name,
+    display_size,
+    fuller_name,
+)
 from app.services.offers import PriceRange, best_public_ranges
 from app.services.text import MAX_TOKENS, like_escape, normalize_query
 
@@ -612,7 +617,7 @@ def search_products(
         keys = barcode_candidates(q, chain_codes)
         total, items = _run(session, _barcode_match(keys), loc, limit, offset)
         if total > 0:
-            return _response(total, items)
+            return _response(total, _fuller(session, items, q))
     total, items = _run(session, _text_match(q, fuzzy=False), loc, limit, offset)
     if total == 0:
         # Words that are in no product name ("דוריטוס סגול גדול", "במבה גדולה"): retry
@@ -623,7 +628,7 @@ def search_products(
                 session, _text_match(reduced, fuzzy=False), loc, limit, offset
             )
             if total > 0:
-                return _response(total, items)
+                return _response(total, _fuller(session, items, q))
     pack = pack_alternative(q)
     if 0 < total < FUZZY_MIN_HITS and pack is not None and offset == 0:
         # "שישית מירינדה": the few six-packs first, then the single bottles a store
@@ -636,11 +641,11 @@ def search_products(
             items += [item for item in alt_items if item.barcode not in seen]
             # Sold rows first, as everywhere (a stable sort keeps each list's order).
             items.sort(key=lambda item: item.store_count == 0)
-            return _response(total + alt_total, items[:limit])
+            return _response(total + alt_total, _fuller(session, items[:limit], q))
     if total < FUZZY_MIN_HITS:
         _set_similarity_threshold(session)
         total, items = _run(session, _text_match(q, fuzzy=True), loc, limit, offset)
-    return _response(total, items)
+    return _response(total, _fuller(session, items, q))
 
 
 MAX_FALLBACK_RUNS = 8
@@ -655,6 +660,33 @@ def _fewer_words(q: str) -> list[str]:
 
 
 HINT_DIGITS = 4
+
+
+def _fuller(session: Session, items: list[SearchItem], q: str) -> list[SearchItem]:
+    """``items`` with a cut stored name replaced by another chain's spelling that names
+    more of ``q`` (:func:`app.services.names.fuller_name`): "נוטרילון שלב 1" shows
+    "נוטרילון שלב 1 800 גרם", not "תרכובת מזון לתינוקות"."""
+    codes = [item.barcode for item in items]
+    if not codes:
+        return items
+    rows = {
+        barcode: (name, alt)
+        for barcode, name, alt in session.execute(
+            select(Product.barcode, Product.name_he, Product.alt_names).where(
+                Product.barcode.in_(codes), Product.alt_names.is_not(None)
+            )
+        )
+    }
+    out: list[SearchItem] = []
+    for item in items:
+        name, alt = rows.get(item.barcode, (None, None))
+        better = fuller_name(name, alt, q)
+        if better is not None and better != name:
+            item = item.model_copy(
+                update={"name_he": display_name(better, item.unit_qty)}
+            )
+        out.append(item)
+    return out
 
 
 def _response(total: int, items: list[SearchItem]) -> SearchResponse:

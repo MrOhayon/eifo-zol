@@ -61,6 +61,7 @@ from app.schemas.catalog import Store as StoreOut
 from app.schemas.products import Promo
 from app.services import geo
 from app.services.basket_match import (
+    FEW_ITEMS,
     IRREGULAR_FORMS,
     MAX_BOTTLE_ML,
     Candidate,
@@ -109,7 +110,13 @@ PIECE_KG = {
     "אנטריקוט": Decimal("0.3"),
     "פרגית": Decimal("0.15"),
     "חזה": Decimal("0.3"),
-    "שניצל": Decimal("0.15"),
+    "שניצל": Decimal("0.12"),
+    "המבורגר": Decimal("0.125"),
+    "נקניקיה": Decimal("0.06"),
+    "נקניקייה": Decimal("0.06"),
+    "קציצה": Decimal("0.05"),
+    "קבב": Decimal("0.07"),
+    "פילה": Decimal("0.2"),
     "כרע": Decimal("0.35"),
     "כרעיים": Decimal("0.35"),
     "שוק": Decimal("0.25"),
@@ -140,9 +147,15 @@ PIECE_KG = {
     "אבטיח": Decimal("6"),
     "כרוב": Decimal("1.2"),
 }
-"""Typical weight of one piece of a weighed product, for a count given as ``unit``
-pieces ("סטייקים" x 2 pieces = 0.6 kg, not 2 kg). Looked up by the head noun only:
-"חזה עוף" is a breast, not a whole "עוף"."""
+"""Typical weight of one piece of meat, fish or produce, for a count of pieces
+("סטייקים" x 2 pieces = 0.6 kg, not 2 kg; 6 "שניצל" are one 700 g pack, not six).
+Looked up by the head noun only: "חזה עוף" is a breast, not a whole "עוף"."""
+MIN_PIECE_COUNT = 3
+"""A count without ``unit`` of an item with a piece weight is pieces from this many on
+("נקניקיות" x 10 is ten sausages); a smaller one stays packs ("שניצל" x 2)."""
+PIECE_SLACK = 0.15
+"""Pieces may overfill the packs bought by this fraction of a pack: 6 schnitzels of
+about 120 g are one 700 g pack, not two."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -261,6 +274,17 @@ def piece_kg(query: str | None) -> Decimal | None:
     return None
 
 
+def counts_pieces(slot: Slot, piece_weight: Decimal | None) -> bool:
+    """The qty of a free-text item counts pieces of ``piece_weight`` each: with ``unit``
+    "unit", or a bare count of at least :data:`MIN_PIECE_COUNT` ("נקניקיות" x 10). Not for
+    an item that names a pack ("2 מארזי שניצל")."""
+    if piece_weight is None or slot.query is None or names_pack(slot.query):
+        return False
+    if slot.unit == "unit":
+        return True
+    return slot.unit is None and slot.qty >= MIN_PIECE_COUNT
+
+
 def singular_head(query: str | None) -> bool:
     """The head noun of ``query`` is one of :data:`PIECE_NOUNS` ("ביצה"): a count of it
     is pieces, never packs. Other singular-looking heads ("נייר טואלט", "במבה") keep the
@@ -339,11 +363,18 @@ def priced_qty(
     piece_weight: Decimal | None = None,
     packs: bool = False,
     singular: bool = False,
+    piece_count: bool = False,
 ) -> Decimal:
     """The qty to price of one product: kg for a weighed one, else whole packs.
 
     ``singular``: the item names one piece ("ביצה" x 2), so any count of pieces fills
     multi-packs: two eggs are one carton, while 2 "טיטולים" stay two packs.
+
+    ``piece_count``: ``qty`` counts pieces of ``piece_weight`` each (a free-text item,
+    :func:`counts_pieces`): a pack by weight holds as many as fit ("שניצל" x 6 is one
+    700 g pack, "גזר" x 6 one 1 kg bag), a multi-pack is filled by them; never more
+    packs than pieces. A weighed product takes their weight only with ``unit`` "unit"
+    (a bare count of it may be an older client's kg).
 
     ``unit``: what ``qty`` counts (see the module docstring). ``pieces``: a unit-less
     count may be pieces (free-text items). ``factor``: a dropped pack word ("שישית" x 6).
@@ -369,11 +400,24 @@ def priced_qty(
             return Decimal(whole_packs(float(amount) / shape.size))
         return ONE
     if shape.weighted:
+        # Only an explicit count of pieces: an older client sends "3 ק"ג" of tomatoes
+        # as a bare 3, which stays 3 kg of a weighed product.
         if unit == "unit" and piece_weight is not None:
             return _kg(n * piece_weight)
         if not exact and target_dim == "m" and target_size:
             return _kg(n * Decimal(str(target_size)) / 1000)
         return n
+    if (
+        piece_count
+        and piece_weight is not None
+        and factor == 1
+        and n == n.to_integral_value()
+    ):
+        if shape.pack > 1:
+            return Decimal(ceil(n / shape.pack))
+        if shape.dim == "m" and shape.size:
+            fill = float(n * piece_weight) * 1000 / shape.size
+            return Decimal(min(int(n), max(1, ceil(fill - PIECE_SLACK))))
     if n != n.to_integral_value():
         # A fraction of a pack: an older client's "750 גרם" sent as 0.75 (kg).
         if unit is None and shape.dim == "m" and shape.size:
@@ -496,6 +540,72 @@ def same_pack(
     return replace(shape, pack=ref_shape.pack)
 
 
+COMPARABLE_PACKS = 4
+"""A substitute multi-pack of up to this many times the reference's pack count is a
+bundle of the same packs ("מגבונים" 9-bundle for a 4-pack); a bigger count is its
+contents (120 wipes in one pack)."""
+
+
+def reference_packs(
+    slot: Slot,
+    ref_shape: ProductShape | None,
+    *,
+    piece_weight: Decimal | None = None,
+    packs: bool = False,
+    singular: bool = False,
+    piece_count: bool = False,
+) -> Decimal | None:
+    """Packs of the reference multi-pack that ``slot``'s count buys, when that count was
+    read as pieces of it ("טונה במים" x 4 is one 4-pack); None otherwise (a count of
+    packs, an amount, a single-piece or weighed reference)."""
+    if (
+        ref_shape is None
+        or ref_shape.weighted
+        or ref_shape.pack <= 1
+        or slot.query is None
+        or slot.unit in UNIT_AMOUNTS
+        or packs
+    ):
+        return None
+    bought = priced_qty(
+        slot.qty,
+        slot.unit,
+        ref_shape,
+        pieces=True,
+        piece_weight=piece_weight,
+        singular=singular,
+        piece_count=piece_count,
+    )
+    return bought if bought < slot.qty else None
+
+
+def substitute_packs(
+    qty: Decimal,
+    shape: ProductShape | None,
+    ref_shape: ProductShape | None,
+    ref_packs: Decimal,
+) -> Decimal | None:
+    """Packs of a substitute for ``qty`` pieces that buy ``ref_packs`` packs of the
+    reference: a bundle of the same packs is filled by the pieces (4 packs of wipes are
+    one 9-bundle), a single pack is bought for the reference's amount, never more packs
+    than pieces (one 4 x 160 g pack of tuna is two 392 g packs, not four). None: price
+    it the usual way."""
+    if shape is None or ref_shape is None or shape.weighted:
+        return None
+    if 1 < shape.pack <= COMPARABLE_PACKS * ref_shape.pack:
+        return Decimal(ceil(qty / shape.pack))
+    if (
+        shape.pack <= 1
+        and shape.dim in ("m", "v")
+        and shape.dim == ref_shape.dim
+        and shape.size
+        and ref_shape.size
+    ):
+        ratio = float(ref_packs) * ref_shape.size / shape.size
+        return Decimal(min(max(1, ceil(qty)), whole_packs(ratio)))
+    return None
+
+
 def _price_candidates(
     store_id: int,
     candidates: list[Candidate],
@@ -517,25 +627,39 @@ def _price_candidates(
     grams = None if slot.unit in UNIT_AMOUNTS else piece_grams(slot.query)
     # A count of pitas or rolls is pieces too ("פיתות 3" is three pitas, one bag).
     singular = singular_head(slot.query) or grams is not None
+    piece_count = counts_pieces(slot, piece_weight)
+    ref_packs = reference_packs(
+        slot,
+        ref_shape,
+        piece_weight=piece_weight,
+        packs=packs,
+        singular=singular,
+        piece_count=piece_count,
+    )
     for cand in candidates:
         shape = shapes.get(cand.barcode)
         if not cand.exact:
             shape = same_pack(shape, ref_shape)
         shape = bag_of_pieces(shape, grams)
         hidden = hidden_pack_unit(cand, shape)
-        qty = priced_qty(
-            slot.qty,
-            slot.unit,
-            shape,
-            pieces=not hidden,
-            factor=1 if hidden else cand.qty_factor,
-            exact=cand.exact,
-            target_dim=cand.target_dim,
-            target_size=cand.target_size,
-            piece_weight=piece_weight,
-            packs=packs,
-            singular=singular,
-        )
+        qty = None
+        if not cand.exact and cand.qty_factor == 1 and ref_packs is not None:
+            qty = substitute_packs(slot.qty, shape, ref_shape, ref_packs)
+        if qty is None:
+            qty = priced_qty(
+                slot.qty,
+                slot.unit,
+                shape,
+                pieces=not hidden,
+                factor=1 if hidden else cand.qty_factor,
+                exact=cand.exact,
+                target_dim=cand.target_dim,
+                target_size=cand.target_size,
+                piece_weight=piece_weight,
+                packs=packs,
+                singular=singular,
+                piece_count=piece_count,
+            )
         result = effective_line(
             cand.price,
             qty,
@@ -814,7 +938,9 @@ def compute_basket(
     offers = current_offers(session, codes, distances)
     matches: dict[int, dict[int, list[Candidate]]] = {}
     if query_slots:
-        if distances and loc.has_point and loc.radius_km < REF_RADIUS_KM:
+        # A city is a centroid and a radius too: the same widening keeps a city
+        # search on the products a GPS search finds (location-6).
+        if distances and loc.has_location and loc.radius_km < REF_RADIUS_KM:
             wide = replace(loc, radius_km=REF_RADIUS_KM)
             ref_ids = sorted(set(in_range_store_ids(session, wide)) | set(distances))
         found = match_queries(
@@ -823,6 +949,10 @@ def compute_basket(
             distances,
             [_amount_hint(slots[i]) for i, _ in query_slots],
             ref_store_ids=ref_ids,
+            few=[
+                slots[i].unit not in UNIT_AMOUNTS and slots[i].qty < FEW_ITEMS
+                for i, _ in query_slots
+            ],
         )
         matches = {
             index: per_store

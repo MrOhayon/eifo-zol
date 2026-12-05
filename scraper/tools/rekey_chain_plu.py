@@ -31,6 +31,16 @@ Run from the repo root, with ``DATABASE_URL`` set::
 
     python -m scraper.tools.rekey_chain_plu            # dry run
     python -m scraper.tools.rekey_chain_plu --apply
+
+On the server (compose: the ``parser-worker`` service runs the app image, which has the
+``scraper`` package and ``DATABASE_URL``)::
+
+    docker compose run --rm parser-worker python -m scraper.tools.rekey_chain_plu
+    docker compose run --rm parser-worker python -m scraper.tools.rekey_chain_plu --apply
+
+Order after a deploy that needs it: migrations (``docker compose up -d``),
+``scraper.tools.fix_store_codes``, this tool, then ``scraper.tools.reload_latest``
+(infra/deploy.he.md).
 """
 
 from __future__ import annotations
