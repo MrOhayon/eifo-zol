@@ -1015,3 +1015,256 @@ def test_database_data_error_is_422(client, world: World) -> None:
     resp = TestClient(probe).get("/boom")
     assert resp.status_code == 422
     assert resp.json() == {"detail": "invalid value in request"}
+
+
+# ------------------------------------------- search relevance (family list, 2026-12)
+
+
+def test_search_link_picker_relevance(
+    client, db_session: Session, world: World
+) -> None:
+    """search-1/2/4/5, fresh-9, branded-9, household-7, names-5, search-8."""
+    s = db_session
+    near, far = world.s_jlm, world.s_tlv
+    rows = [
+        # (barcode, name, manufacturer, stores, unit_qty, unit_type)
+        (
+            "7290000100001",
+            "עגבניות מרוסקות 400",
+            "יכין",
+            [near, world.r_jlm],
+            "400",
+            "גרם",
+        ),
+        ("7290000100002", "עגבניה", None, [near], "1", "קילוגרם"),
+        ("7290000100003", "עגבניות שרי מיובשות", None, [far], "200", "גרם"),
+        ("7290000100004", "ענבים שחורים", "בננות החוף", [near], "1", "קילוגרם"),
+        ("7290000100005", "בננה", None, [near], "1", "קילוגרם"),
+        ("7290000100006", "פפריקה מתוקה", None, [near], "100", "גרם"),
+        ("7290000100007", "שמנת מתוקה 38% 500 מל", "תנובה", [near], "500", "מיליליטר"),
+        (
+            f"int:{SHUFERSAL_CODE}:100007",
+            "שמנת מתוקה 38% 500 מל",
+            None,
+            [near],
+            "500.000",  # another scale: still the same size
+            "מיליליטר",
+        ),
+        ("7290000100008", "ביצים L 12 יח*", None, [near], "1", "יחידות"),
+        ("7290000100009", "סטייק צ'יפס קפוא", None, [near, world.r_jlm], "1500", "גרם"),
+        ("7290000100010", "סטייק אנטריקוט", None, [near], "1", "קילוגרם"),
+    ]
+    for code, name, maker, stores, qty, unit in rows:
+        chain = world.shufersal if code.startswith("int:") else None
+        _product(
+            s,
+            code,
+            name,
+            maker,
+            item_type=0 if chain else 1,
+            chain_id=chain,
+            unit_qty=qty,
+            unit_type=unit,
+        )
+        for store in stores:
+            _price(s, store, code, "5.00", 1)
+    _refresh(s)
+
+    def codes(q: str) -> list[str]:
+        body = client.get("/v1/search", params={"q": q, **_jlm_point()}).json()
+        return [i["barcode"] for i in body["items"]]
+
+    # The singular fresh item ranks first; canned is next; unsold sorts last.
+    tomatoes = codes("עגבניות")
+    assert tomatoes.index("7290000100002") < tomatoes.index("7290000100001")
+    assert tomatoes[-1] == "7290000100003"
+    # A manufacturer-only match ("בננות החוף") ranks after the product itself.
+    assert codes("בננות") == ["7290000100005", "7290000100004"]
+    # One shared word never pulls in another product; the internal twin is folded.
+    assert codes("שמנת מתוקה") == ["7290000100007"]
+    # A stand-in ("צ'יפס") sorts after the real thing.
+    assert codes("סטייק")[:2] == ["7290000100010", "7290000100009"]
+    # Display: no stray "*", and the pack count from the name.
+    body = client.get("/v1/search", params={"q": "ביצים L", **_jlm_point()}).json()
+    eggs = body["items"][0]
+    assert (eggs["name_he"], eggs["unit_qty"], eggs["unit_type"]) == (
+        "ביצים L 12 יח",
+        "12",
+        "יחידות",
+    )
+
+
+def test_search_fewer_words_sizes_and_synonyms(
+    client, db_session: Session, world: World
+) -> None:
+    """Round 2: a word in no name falls back to fewer words; a typed size ranks that
+    size first; "סבון כלים" also finds "נוזל כלים"; a manufacturer matches only as a
+    whole word ("כלים" is not "כימיכלים")."""
+    s = db_session
+    near = world.s_jlm
+    rows = [
+        ("7290000200001", "דוריטוס חמוץ חריף", None, "70", "גרם"),
+        ("7290000200002", "במבה חטיף בוטנים", "אסם", "200", "גרם"),
+        ("7290000200003", "במבה חטיף בוטנים", "אסם", "80", "גרם"),
+        ("7290000200004", "נוזל כלים פיירי לימון", None, "750", "מיליליטר"),
+        ("7290000200005", "סבון מוצק בניחוח", "גליל כימיכלים", "100", "גרם"),
+    ]
+    for code, name, maker, qty, unit in rows:
+        _product(s, code, name, maker, unit_qty=qty, unit_type=unit)
+        _price(s, near, code, "5.00", 1)
+    _refresh(s)
+
+    def codes(q: str) -> list[str]:
+        body = client.get("/v1/search", params={"q": q, **_jlm_point()}).json()
+        return [i["barcode"] for i in body["items"]]
+
+    assert codes("דוריטוס סגול") == ["7290000200001"]
+    assert {"7290000200002", "7290000200003"} <= set(codes("במבה גדולה"))
+    sized = codes("במבה 80 גרם")
+    assert sized.index("7290000200003") < sized.index("7290000200002")
+    dish = codes("סבון כלים")
+    assert "7290000200004" in dish
+    assert "7290000200005" not in dish
+
+
+def test_search_cycle2_twins_fallbacks_and_lamp_oil(
+    client, db_session: Session, world: World
+) -> None:
+    """Cycle 2: rows that read alike carry the barcode's last digits (others do not);
+    two unknown words fall back to the head noun; a pack word with few rows also lists
+    the single units; lamp oil sorts after edible oil even at the typed size."""
+    s = db_session
+    near = world.s_jlm
+    rows = [
+        ("7290102398065", "חלב 3% טרה 2 ליטר", "טרה", "2", "ליטר"),
+        ("7290010945306", "חלב 3% טרה 2 ליטר", "טרה", "2", "ליטר"),
+        ("7290000300003", "חלב 3% תנובה 1 ליטר", "תנובה", "1", "ליטר"),
+        ("7290000300004", "דוריטוס חמוץ חריף", None, "70", "גרם"),
+        ("7290000300005", "שישית מירינדה", None, "9", "ליטר"),
+        ("7290000300006", "מירינדה 1.5 ליטר", None, "1.5", "ליטר"),
+        ("7290000300009", "מירינדה פחיות שישייה", None, "1.98", "ליטר"),
+        ("7290000300007", "שמן זית למאור 1ליטר", None, "1", "ליטר"),
+        ("7290000300008", "שמן זית כתית מעולה 750 מל", None, "750", "מיליליטר"),
+    ]
+    for code, name, maker, qty, unit in rows:
+        _product(s, code, name, maker, unit_qty=qty, unit_type=unit)
+        if code != "7290000300009":  # a six-pack sold nowhere near
+            _price(s, near, code, "5.00", 1)
+    _refresh(s)
+
+    def items(q: str) -> list[dict]:
+        return client.get("/v1/search", params={"q": q, **_jlm_point()}).json()["items"]
+
+    hints = {i["barcode"]: i.get("barcode_hint") for i in items("חלב 3%")}
+    assert hints["7290102398065"] == "8065"
+    assert hints["7290010945306"] == "5306"
+    assert hints["7290000300003"] is None
+    assert "barcode_hint" not in items("חלב 3% תנובה")[0]
+    assert [i["barcode"] for i in items("דוריטוס סגול גדול")] == ["7290000300004"]
+    mirinda = [i["barcode"] for i in items("שישית מירינדה")]
+    assert mirinda[:2] == ["7290000300005", "7290000300006"]
+    assert mirinda[-1] == "7290000300009"  # unsold rows last, after the single units
+    oil = [i["barcode"] for i in items("שמן זית 1 ליטר")]
+    assert oil.index("7290000300008") < oil.index("7290000300007")
+
+
+def test_search_round3_sizes_cola_words_and_coupons(
+    client, db_session: Session, world: World
+) -> None:
+    """Round 3 (10): a typed size ranks the plain product of that size first, whatever
+    word matched the manufacturer; "חלב" before another word must be a whole word
+    ("משקה חלבון" is not milk); "קולה" lists Coca-Cola before RC and sweets; coupons
+    are no product."""
+    s = db_session
+    near = world.s_jlm
+    rows = [
+        ("7290000400001", "חלב 3% טרה 2 ליטר", "טרה", "2", "ליטר"),
+        ("7290000400002", "קרטון חלב 3% מועשר", "טרה", "1", "ליטר"),
+        ("7290000400003", "מולר פרוטאין משקה חלבון", "טרה", "500", "מיליליטר"),
+        ("7290000400004", "קולה אר סי 1.5 ליטר", None, "1.5", "ליטר"),
+        ("7290000400005", "קוקה קולה 1.5 ליטר", "קוקה קולה", "1.5", "ליטר"),
+        ("7290000400006", "לקקן פינפופ קולה", None, "10", "גרם"),
+        ("7290000400007", "ספרייט 1.5 ליטר", None, "1.5", "ליטר"),
+        ("7290000400008", "קופון ספרייט שישייה ב19.99ש", None, None, None),
+    ]
+    for code, name, maker, qty, unit in rows:
+        _product(s, code, name, maker, unit_qty=qty, unit_type=unit)
+        _price(s, near, code, "5.00", 1)
+    _refresh(s)
+
+    def codes(q: str) -> list[str]:
+        body = client.get("/v1/search", params={"q": q, **_jlm_point()}).json()
+        return [i["barcode"] for i in body["items"]]
+
+    milk = codes("חלב טרה 1 ליטר")
+    # With so few rows the typo-tolerant pass runs too; the protein drink comes only
+    # from it, after every name with the whole word.
+    assert milk == ["7290000400002", "7290000400001", "7290000400003"]
+    from app.api.deps import LocationFilter
+    from app.services.search import _run, _text_match
+
+    total, _ = _run(s, _text_match("חלב טרה", fuzzy=False), LocationFilter(), 20, 0)
+    assert total == 2  # the exact-word pass never takes "חלבון" for "חלב"
+    cola = codes("קולה")
+    assert cola[0] == "7290000400005"
+    assert cola.index("7290000400004") < cola.index("7290000400006")
+    assert "7290000400008" not in codes("ספרייט")
+    assert "7290000400008" in codes("קופון ספרייט")
+
+
+def test_search_cycle4_chain_produce_sizes_and_spellings(
+    client, db_session: Session, world: World
+) -> None:
+    """Round 3, cycle 2: a global barcode no store in range sells never hides the
+    chains' own produce codes of that name (one row per chain stays; a global twin sold
+    as widely still folds an internal one); a typed size ranks first only names with a
+    word of ``q`` (Fanta made by the Coca-Cola company is no "קוקה קולה 1.5 ליטר");
+    another chain's spelling (``alt_names``) finds a product whose name lacks the
+    words."""
+    s = db_session
+    near = world.s_jlm
+    s_int = f"int:{SHUFERSAL_CODE}:7290000000046"
+    r_int = f"int:{RAMI_CODE}:7290000000101"
+    rows = [
+        # (barcode, name, maker, chain, stores, qty, unit)
+        ("7290000500001", "מלפפון", None, None, [], "1", "קילוגרם"),
+        (s_int, "מלפפון", None, world.shufersal, [near], "1", "קילוגרם"),
+        (r_int, "מלפפון", None, world.rami, [world.r_jlm], "1", "קילוגרם"),
+        ("7290000500002", "מלפפונים חמוצים", None, None, [near], "500", "גרם"),
+        ("7290000500003", "פנטה 1.5 ליטר", "קוקה קולה", None, [near], "1.5", "ליטר"),
+        ("7290000500004", "קוקה קולה 1ליטר בודד", None, None, [near], "1", "ליטר"),
+        ("7290000500005", "קוקה קולה 1.5 ליטר", None, None, [near], "1.5", "ליטר"),
+    ]
+    for code, name, maker, chain, stores, qty, unit in rows:
+        _product(
+            s,
+            code,
+            name,
+            maker,
+            item_type=0 if chain else 1,
+            chain_id=chain,
+            unit_qty=qty,
+            unit_type=unit,
+            is_weighted=unit == "קילוגרם",
+        )
+        for store in stores:
+            _price(s, store, code, "5.00", 1)
+    _product(s, "7290000500006", "תרכובת מזון לתינוקות", None, unit_qty="800")
+    s.execute(
+        text("UPDATE products SET alt_names = :a WHERE barcode = '7290000500006'"),
+        {"a": "נוטרילון שלב 1 800 גרם | תחליף חלב שלב 1"},
+    )
+    _price(s, near, "7290000500006", "59.90", 1)
+    _refresh(s)
+
+    def codes(q: str) -> list[str]:
+        body = client.get("/v1/search", params={"q": q, **_jlm_point()}).json()
+        return [i["barcode"] for i in body["items"]]
+
+    cucumbers = codes("מלפפונים")
+    assert cucumbers[:2] == [s_int, r_int]
+    assert cucumbers[-1] == "7290000500001"  # the unsold global twin sorts last
+    cola = codes("קוקה קולה 1.5 ליטר")
+    assert cola[0] == "7290000500005"
+    assert cola.index("7290000500004") < cola.index("7290000500003")
+    assert codes("נוטרילון שלב 1") == ["7290000500006"]

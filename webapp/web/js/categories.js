@@ -453,7 +453,7 @@
   // A size is part of the name ("קולה 1.5", "1.5 ליטר חלב", "שמנת 38"): only a whole number up to 20 at the end counts.
   var QTY_LIMIT = 10;              // the server's LIMITS.qty
   var NUM = String.raw`\d+(?:[.,]\d+)?`;
-  var UNIT_COUNT = String.raw`(?:ק["״׳']?ג|קילו(?:גרם)?|גרם|גר['׳]?|ג['׳]|יח(?:['׳]|ידות|ידה)?|קופס(?:אות|ה|א|ת)|חבילות|חבילה|חב['׳]|שקיות|שקית|מארזים|מארז|פחיות|פחית|בקבוקים|בקבוק|צנצנות|צנצנת|זוגות|זוג|kgs?|gr?|pcs?|packs?)`;
+  var UNIT_COUNT = String.raw`(?:ק["״׳']?ג|קילו(?:גרם)?|גרם|גר['׳]?|ג['׳]|יח(?:['׳]|ידות|ידה)?|קופס(?:אות|ה|א|ת)|חבילות|חבילה|חב['׳]|שקיות|שקית|מארזים|מארז|פחיות|פחית|בקבוקים|בקבוק|צנצנות|צנצנת|זוגות|זוג|מגשים|מגש|kgs?|gr?|pcs?|packs?)`;
   var UNIT_SIZE = String.raw`(?:ליטר|ליט['׳]|ל['׳]|מ["״]?ל|סמ["״]ק|ml|lt?r?|cc)`;
   var UNIT_END = String.raw`(?=$|[\s.,;)])`;
   var RE_X_TAIL = new RegExp(String.raw`^(.+?)(?:\s+[xX]|\s*[×*])\s*(${NUM})$`);
@@ -484,23 +484,101 @@
   };
   var RE_WORD_HEAD = new RegExp(String.raw`^(\S+)\s+(?:(${UNIT_COUNT})\.?\s+)?(.+)$`, 'i');
   var EMOJI_RE = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}]/gu;
-  var RE_BULLET = /^\s*(?:[-–—•*·▪●○◦✓✔☐☑]+|\[[ xX✓✔]?\]|\d{1,3}\)|\d{1,3}\.(?=\s))\s*/u;
+  // list numbering: "1)", "1.", "2 .", "1- X", "1– X", "א. X", "ב) X" (a numbered list is no count)
+  var RE_BULLET = /^\s*(?:[-–—•*·▪●○◦✓✔☐☑]+|\[[ xX✓✔]?\]|\d{1,3}\s?\)|\d{1,3}\s?\.(?=\s)|\d{1,3}\s?[-–—](?=\s*[^\s\d\-–—])|[א-י][.)](?=\s))\s*/u;
   var RE_LETTER = /[A-Za-zא-ת]/g;
   function numQ(n) { return n.replace(',', '.'); }
 
   // A dash, colon or bullet between the name and its amount ("עגבניות – 1 ק\"ג", "חלב: 2") is a separator,
   // never part of the name. Inner hyphens stay ("קוקה-קולה").
-  var SEP_EDGE_RE = /^[\s\-‐-―−:|·•*]+|[\s\-‐-―−:|·•*,;]+$/g;
+  var SEP_EDGE_RE = /^[\s\-‐-―−:|·•*\u200e\u200f]+|[\s\-‐-―−:|·•*,;\u200e\u200f]+$/g;
+  // invisible direction marks a copied chat line carries (RLM/LRM, embeddings, isolates, BOM): they hide the
+  // edges of the text from every rule below ("בשר טחון –\u200f" kept its dash, "פרגיות x2\u200f" its count)
+  var RE_MARKS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
+  function noMarks(t) { return String(t == null ? '' : t).replace(RE_MARKS, ''); }
   function trimSeps(t) { return String(t).replace(SEP_EDGE_RE, ''); }
+  // "1/2", "½", "1½" → "0.5", "1.5"
+  var VULGAR = { '½': 0.5, '¼': 0.25, '¾': 0.75 };
+  var NUMF = String.raw`(?:\d+\s*\/\s*[1-9]\d?|\d*[½¼¾]|\d+(?:[.,]\d+)?)`;
+  function numF(n) {
+    var m = /^(\d+)\s*\/\s*(\d+)$/.exec(n);
+    if (m) return String(Math.round(+m[1] / +m[2] * 100) / 100);
+    m = /^(\d*)([½¼¾])$/.exec(n);
+    if (m) return String((m[1] ? +m[1] : 0) + VULGAR[m[2]]);
+    return numQ(n);
+  }
+  var FRACTION_WORDS = { 'חצי': '0.5', 'רבע': '0.25', 'שלושת רבעי': '0.75' };
+  var WORD_UNIT = String.raw`(?:קילו(?:גרם)?|ק["״׳']?ג|קג|ליטר)`;
+  function wordUnit(u) { return /^ליטר/.test(u) ? 'ליטר' : 'ק"ג'; }
+  // a weight with a fraction or with no number at all: "חצי קילו גבינה", "1/2 ק\"ג עגבניות", "קילו עגבניות",
+  // "עגבניות חצי קילו"
+  var RE_FRAC_HEAD = new RegExp(String.raw`^(${NUMF})\s*(${UNIT_COUNT}|${UNIT_SIZE})\.?\s+(.+)$`, 'i');
+  var RE_FRAC_TAIL = new RegExp(String.raw`^(.+?)\s+(${NUMF})\s*(${UNIT_COUNT}|${UNIT_SIZE})\.?$`, 'i');
+  var RE_WUNIT_HEAD = new RegExp(String.raw`^(?:(שלושת רבעי|חצי|רבע)\s+)?(${WORD_UNIT})\s+(.+)$`);
+  var RE_WUNIT_TAIL = new RegExp(String.raw`^(.+?)\s+(?:(שלושת רבעי|חצי|רבע)\s+)?(${WORD_UNIT})$`);
+  // "X – 1 ליטר": a size after an explicit dash is the amount ("חלב 3% – 1 ליטר"); without one it stays in the
+  // name ("קולה 1.5", "1.5 ליטר חלב")
+  var RE_DASH_SIZE = new RegExp(String.raw`^(.+?)\s+[-–—:]\s*(${NUM}\s*${UNIT_SIZE})\.?$`, 'i');
+  // a carton of eggs is sold by its size: "ביצים L 12", "12 ביצים", "ביצים x12" is one carton of 12 (the
+  // number stays in the name, where the price API matches it), not 12 cartons; "ביצים L 2" is two cartons
+  var RE_EGGS = /(^|\s)(?:ה?ביצים|ביצי)(?=\s|$)/;
+  var EGG_PACKS = { 6: 1, 10: 1, 12: 1, 18: 1, 20: 1, 24: 1, 30: 1 };
+  var RE_EGG_HEAD = /^(\d{1,2})\s+(.+)$/;
+  var RE_EGG_TAIL = /^(.+?)(?:\s*[-–—:]\s*|\s*[xX×*]\s*|\s+)(\d{1,2})(?:\s*(?:יח['׳]?|יחידות))?$/;
+  // what one pack holds is part of the product, not a count of packs: "32 גלילי נייר טואלט", "נייר טואלט 32 גלילים"
+  var RE_CONTENTS_HEAD = /^\d+\s*(?:גלילים|גלילי|גליל|דפים|כביסות)(?=\s|$)/;
+  var RE_CONTENTS_TAIL = /\s\d+\s*(?:גלילים|גלילי|גליל|דפים|כביסות)$/;
+  // a count of packs of N after the item: "מים 2 שישיות" → "שישיות מים" × 2 (the pack word is the product: a
+  // six-pack, not one bottle); before it ("2 שישיות מים") the count is read off the head as usual
+  var RE_PACKWORD_TAIL = /^(.+?)\s+(\d{1,2})\s*((?:שישי|רביעי|שלישי)(?:יה|ה|ת|ית|ות|יות))\.?$/;
+  // a note in brackets at the end: "קוטג' (2)", "טונה (4 פחיות)", "עגבניות – 1 ק\"ג (שרי)"
+  var RE_NOTE_TAIL = /^(.+?)\s*(\([^()]*\)|\[[^\[\]]*\])$/;
+  var RE_NOTE_QTY = new RegExp(String.raw`^\s*(?:[xX×*]\s*)?${NUMF}\s*(?:${UNIT_COUNT}|${UNIT_SIZE})?\.?\s*$`, 'i');
+  // "בקבוקי" (bottles of) before a drink is the container, not the product: "6 בקבוקי מים מינרלים 1.5 ליטר" is
+  // "מים מינרלים 1.5 ליטר" × 6 bottles (the word in the name matched a hot-water bottle). Only before a drink or
+  // another bottled liquid: "בקבוקי תינוק" are the product itself.
+  var RE_BOTTLES_OF = /^(?:(\S+)\s+)?בקבוקי\s+(?!מים\s+חמים(?=$|[\s.,;)]))(?=(?:מים|מי|יין|יינות|קולה|קוקה|סודה|שמן|מיץ|מיצים|בירה|בירות|חלב|תירוש|ספרייט|פנטה|פפסי|מירינדה|שוקו|וודקה|ויסקי|ערק|נקטר|לימונדה|פטל|סירופ|אקונומיקה|קטשופ|רוטב|רטבים)(?=$|[\s.,;)]))/;
+  function bottlesOf(s) {
+    var m = RE_BOTTLES_OF.exec(s);
+    if (!m) return s;
+    var rest = s.slice(m[0].length);
+    if (m[1] == null) return rest;                                     // "בקבוקי מים 6" → "מים 6"
+    if (/^\d{1,2}$/.test(m[1]) || NUM_WORDS[m[1]]) return m[1] + ' בקבוקים ' + rest;   // a count of bottles
+    return s;
+  }
   function parseQuantity(s) {
-    s = trimSeps(String(s).trim().replace(/\s+/g, ' '));
+    s = bottlesOf(trimSeps(noMarks(s).trim().replace(/\s+/g, ' ')));
     function out(name, qty) {
       name = trimSeps(name);
       if (!name || qty.length > QTY_LIMIT) return { name: s, qty: '' };
       return { name: name, qty: qty };
     }
     var m;
-    if ((m = s.match(RE_X_TAIL))) return out(m[1], numQ(m[2]));
+    if ((m = s.match(RE_NOTE_TAIL))) {
+      var note = m[2].slice(1, -1).trim();
+      if (RE_NOTE_QTY.test(note)) {                                     // the brackets hold the amount
+        return parseQuantity(m[1] + ' ' + note.replace(/^[xX×*]\s*/, 'x'));
+      } else {                                                          // a note: the amount before it still counts
+        var rn = parseQuantity(m[1]);
+        if (rn.qty) return out(rn.name + ' ' + m[2], rn.qty);
+      }
+      return { name: s, qty: '' };
+    }
+    if (RE_EGGS.test(s)) {
+      if ((m = s.match(RE_EGG_HEAD)) && EGG_PACKS[+m[1]] && RE_EGGS.test(m[2])) return { name: trimSeps(m[2]) + ' ' + m[1], qty: '' };
+      if ((m = s.match(RE_EGG_TAIL)) && EGG_PACKS[+m[2]]) return { name: trimSeps(m[1]) + ' ' + m[2], qty: '' };
+    }
+    if (RE_CONTENTS_HEAD.test(s) || RE_CONTENTS_TAIL.test(s)) return { name: s, qty: '' };
+    if ((m = s.match(RE_PACKWORD_TAIL)) && +m[2] > 0 && letters(trimSeps(m[1])) >= 2) return out(m[3] + ' ' + trimSeps(m[1]), m[2]);
+    if ((m = s.match(RE_DASH_SIZE))) return out(m[1], m[2].replace(/(\d)(?=[^\d\s.,])/, '$1 '));
+    if ((m = s.match(RE_WUNIT_HEAD)) && letters(m[3]) >= 2) return out(m[3], (m[1] ? FRACTION_WORDS[m[1]] : '1') + ' ' + wordUnit(m[2]));
+    if ((m = s.match(RE_WUNIT_TAIL)) && letters(m[1]) >= 2 && !/(?:\d|\sעד|^עד)$/.test(m[1])) {    // not "חיתולים עד 6 קילו"
+      return out(m[1], (m[2] ? FRACTION_WORDS[m[2]] : '1') + ' ' + wordUnit(m[3]));
+    }
+    if ((m = s.match(RE_FRAC_HEAD)) && !/^\d+(?:[.,]\d+)?$/.test(m[1])) return out(m[3], numF(m[1]) + ' ' + m[2]);
+    if ((m = s.match(RE_FRAC_TAIL)) && !/^\d+(?:[.,]\d+)?$/.test(m[2])) return out(m[1], numF(m[2]) + ' ' + m[3]);
+    // "קולה 6*1.5", "טונה 4*160": a multi-pack's spec, not a count
+    if ((m = s.match(RE_X_TAIL)) && !/\d[xX×*]\s*\d+(?:[.,]\d+)?$/.test(s)) return out(m[1], numQ(m[2]));
     if ((m = s.match(RE_X_HEAD))) return out(m[2], numQ(m[1]));
     if (RE_SIZE_HEAD.test(s) || RE_IN_ONE_HEAD.test(s) || RE_NUM_NAME.test(s)) return { name: s, qty: '' };
     if ((m = s.match(RE_UNIT_HEAD))) return out(m[3], numQ(m[1]) + ' ' + m[2]);
@@ -606,6 +684,95 @@
   }
   function letters(s) { var m = String(s).match(RE_LETTER); return m ? m.length : 0; }
 
+  // A list's title or a section title is no item: "רשימת קניות לסופר", "*לסופר:*", "🛒 רשימת קניות 🛒",
+  // "קניות לשבוע", "בשר ועוף:", "**ירקות**", "--- ירקות ---", "מוצרי חלב". Tested on the whole line, before it
+  // is split into items (a "ו" split would leave "בשר" from "בשר ועוף:").
+  var RE_DECOR_EDGE = /^[\s*_~=\-–—•#|>]+|[\s*_~=\-–—•#|<]+$/g;
+  var RE_WRAPPED = /^\s*(?:\*{1,2}|_{1,2}|~|={2,}|[-–—]{2,}|#+)\s*\S/;
+  // A title is a head word ("רשימת קניות", "קניות", "לסופר", "לקנות") with words that only say when or for what:
+  // a date ("4.12", "13.12-19.12", "4 בדצמבר", "04/12/2026"), a day ("ליום ה", "(יום חמישי)", "לסופ"ש"), a
+  // holiday ("לפסח", "לראש השנה"), the week ("לשבוע הבא", "שבוע 49") or a word about the list ("מעודכנת").
+  var DATE_SRC = '\\d{1,2}[./-]\\d{1,2}(?:[./-]\\d{2,4})?';
+  var DAY_SRC = 'ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת';
+  var WHEN_SRC = '(?:[לבומו]|מה)?ה?(?:' + DAY_SRC + '|יום|ימים|מחר|שבוע|שבועי|שבועית|שבועיות|שבועות|סוף|סופ["״]ש|סופש|חג|חגים|' +
+    'פסח|סוכות|חנוכה|פורים|ראש|שנה|ר["״]ה|כיפור|ערב|ליל|סדר|ינואר|פברואר|מרץ|אפריל|מאי|יוני|יולי|אוגוסט|ספטמבר|' +
+    'אוקטובר|נובמבר|דצמבר|חודש)';
+  var TITLE_WORD_SRC = '(?:[לבומו]|מה)?ה?(?:סופר|בית|מכולת|שוק|בא|באה|זה|זאת|של|מעודכנ(?:ת|ים|ות)?|חדש(?:ה)?|אחרונ(?:ה|ות)?|' +
+    'משפחתית|כללית|גדולה|קטנה|מס[\'׳.]?|מספר)';
+  var TITLE_TOKEN_SRC = '(?:' + DATE_SRC + '(?:\\s*[-–—]\\s*' + DATE_SRC + ')?|#?\\d{1,4}|[-–—]|' + WHEN_SRC + '|' + TITLE_WORD_SRC + '|[א-ו][\'׳]?)';
+  var RE_HEADER = new RegExp('^(?:' + TITLE_TOKEN_SRC + '\\s+)*(?:רשימ(?:ת|ה)(?:\\s+ה?קניות)?|ה?קניות|לסופר|מהסופר|לקנות)(?:\\s+' + TITLE_TOKEN_SRC + ')*$');
+  // a line or a colon prefix of "when" words only: "יום שישי", "לשבת:", "שישי: חלה, יין"
+  var RE_WHEN_TITLE = new RegExp('^(?:' + TITLE_TOKEN_SRC + '\\s+)*(?:' + WHEN_SRC + '|' + DATE_SRC + ')(?:\\s+' + TITLE_TOKEN_SRC + ')*$');
+  // brackets and a sentence's last dot say nothing: "קניות (יום חמישי)", "רשימת קניות 4.12."
+  function titleCore(core) { return core.replace(/[()[\]{}]/g, ' ').replace(/[.,!]+(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim(); }
+  var RE_DATE_LINE = new RegExp('^' + DATE_SRC + '(?:\\s*[-–—]\\s*' + DATE_SRC + ')?$');
+  function isTitle(core) { var c = titleCore(core); return !!c && (RE_HEADER.test(c) || RE_WHEN_TITLE.test(c)); }
+  // aisle titles that are never one product ("מוצרי חלב", "פירות וירקות", "בשר ועוף")
+  var RE_AISLE_TITLE = /^(?:מוצרי\s+\S+(?:\s+ו\S+)?|פירות\s+ו?ירקות|ירקות\s+ו?פירות|בשר\s+ו?עוף|עוף\s+ו?בשר|חומרי\s+ניקוי|מוצרי\s+ניקיון)$/;
+  var CAT_NAMES = {};
+  CATEGORIES.forEach(function (c) { CAT_NAMES[c.name] = true; });
+  function isHeaderLine(line) {
+    var t = noMarks(line)
+      .replace(EMOJI_RE, ' ').replace(/\s+/g, ' ').trim();
+    if (!t) return false;
+    var wrapped = RE_WRAPPED.test(t);
+    var core = t.replace(RE_DECOR_EDGE, '').trim();
+    if (!core) return /[*_~=\-–—#]{2,}/.test(t);                         // "-----", "***": a divider
+    if (/[:：]$/.test(core)) return true;
+    if (RE_DATE_LINE.test(titleCore(core))) return true;                // a date alone: "4.12.", "(04/12/2026)"
+    if (letters(core) < 2) return false;
+    if (isTitle(core) || RE_AISLE_TITLE.test(core)) return true;
+    return wrapped && (CAT_NAMES[core] === true || AISLE_WORDS[core] === true);   // "*בשר*", "**ירקות**"
+  }
+  // one-word aisle titles ("בשר:", "*ירקות*"); never a word that is also a common item alone ("חלב", "לחם")
+  var AISLE_WORDS = idSet(['ירקות', 'פירות', 'בשר', 'עוף', 'דגים', 'קפואים', 'שימורים', 'משקאות', 'שתייה', 'שתיה',
+    'חטיפים', 'ממתקים', 'ניקיון', 'ניקוי', 'פארם', 'טיפוח', 'מעדנייה', 'מעדניה', 'מאפים', 'תבלינים', 'ירקות ופירות']);
+  var COLON_HEADS_KEPT = idSet(['בשר', 'עוף', 'דגים']);
+  // "לסופר: חלב, לחם", "ירקות: עגבניות", "מוצרי חלב: קוטג'": a title before a colon heads the items after it, and
+  // is no part of the first one. Only a title from the lexicon: "חלב: 2" keeps its name.
+  // a pack word alone → the construct form that names a pack of the item ("שישייה" + "מים" → "שישיית מים")
+  var PACK_CONSTRUCT = Object.assign(Object.create(null), { 'שישיה': 'שישיית', 'שישייה': 'שישיית', 'שישית': 'שישיית', 'שישיית': 'שישיית',
+    'רביעיה': 'רביעיית', 'רביעייה': 'רביעיית', 'רביעית': 'רביעיית', 'רביעיית': 'רביעיית',
+    'שלישיה': 'שלישיית', 'שלישייה': 'שלישיית', 'שלישית': 'שלישיית', 'שלישיית': 'שלישיית', 'מארז': 'מארז' });
+  // the words of an amount at the start of an item ("2 ק"ג עוף"): skipped to find the item's first word
+  var AMOUNT_WORDS = idSet(['ק"ג', 'ק״ג', 'קג', 'קילו', 'גרם', 'גר', 'יח', "יח'", 'יח׳', 'יחידות', 'חצי', 'רבע', 'x', '×']);
+  function firstItemWord(rest) {
+    var toks = rest.split(/\s+/);
+    for (var i = 0; i < toks.length; i++) if (toks[i] && !/\d/.test(toks[i]) && AMOUNT_WORDS[toks[i]] !== true) return toks[i].replace(/[*_~,.;:]+$/, '');
+    return '';
+  }
+  // is the text before a colon (or a spaced dash) a title of the items after it?
+  function titleHead(raw, rest) {
+    var core = raw.replace(EMOJI_RE, ' ').replace(/\s+/g, ' ').trim().replace(RE_DECOR_EDGE, '').trim();
+    if (!core || letters(core) < 2) return false;
+    if (isTitle(core) || RE_AISLE_TITLE.test(core) || CAT_NAMES[core] === true) return true;
+    if (AISLE_WORDS[core] !== true) return false;
+    if (!COLON_HEADS_KEPT[core]) return true;
+    // "בשר: טחון", "עוף: חזה": the word before the colon is part of the product (a bare "חזה" is beef cold cuts);
+    // "בשר: עוף", "בשר: 2 ק"ג עוף" name an item of its own, which stands alone
+    var w = firstItemWord(rest);
+    return !!w && w !== core && (AISLE_WORDS[w] === true || CAT_NAMES[w] === true);
+  }
+  function stripHeaderPrefix(line) {
+    var t = noMarks(line), m = /^([^:：]{2,40}?)\s*[:：]\s*(\S.*)$/.exec(t);
+    if (m) {
+      if (letters(m[2]) < 2 || RE_QTY_ONLY.test(m[2]) || RE_SIZE_ONLY.test(m[2])) return t;   // "עוף: 2 ק"ג" is an amount
+      return titleHead(m[1], m[2]) ? m[2].replace(/^[*_~\s]+/, '') : t;
+    }
+    // "לסופר - חלב, לחם", "יום שישי - חלה": a title before a spaced dash heads the items, as before a colon. Only a
+    // title: "חלב - 3%", "קולה - 2", "גבינה - צהובה" and "13.12-19.12" keep their words.
+    var re = /\s+[-–—]\s+/g, d, rest = '';
+    while ((d = re.exec(t)) && d.index <= 40) {
+      var r = t.slice(d.index + d[0].length);
+      if (letters(r) >= 2 && !RE_QTY_ONLY.test(r) && !RE_SIZE_ONLY.test(r) && titleHead(t.slice(0, d.index), r)) rest = r;
+    }
+    return rest ? rest.replace(/^[*_~\s]+/, '') : t;
+  }
+  // WhatsApp formatting around a word or phrase ("*חלב*", "_לחם_", "~גבינה~") is no part of the name. Only a
+  // marker pair at word edges: "קולה 6*1.5", "חלב *2", "חלב x2" are left as they are.
+  var RE_CHAT_MARK = /(^|[\s(])([*_~])(?=[^\s*_~])([^*_~]*?[^\s*_~])\2(?=$|[\s.,;:!?)])/g;
+  function unwrapChatMarks(t) { return String(t).replace(RE_CHAT_MARK, '$1$3'); }
+
   // the parts of the parser that ask the classifier (an engine built by create())
   function textParser(classify, normalize) {
     function headFiller(toks) {
@@ -695,7 +862,7 @@
     // One item's text without the message around it. '' when nothing but filler or chit-chat is left
     // ("תודה!", "אני בדרך", "👍", "לא צריך חלב"); the input unchanged if cleaning would leave under 2 letters.
     function cleanItemText(line) {
-      var input = String(line == null ? '' : line).replace(/\s+/g, ' ').trim();
+      var input = noMarks(line).replace(/\s+/g, ' ').trim();
       if (!input) return '';
       var text = input.replace(EMOJI_RE, ' ').replace(/[!?¡¿…]+/g, ' ').replace(/\s+/g, ' ').trim()
         .replace(/([^\d\s])\.+$/, '$1');
@@ -782,16 +949,32 @@
     }
     // a part → {name, qty}; name '' when the part held no item
     function parsePart(part) {
-      var text = part.attached ? part.raw.slice(0, part.raw.lastIndexOf(',')) : part.raw;
+      // chat formatting too: the add bar gets "_לחם_" / "~קולה~" without parseLine
+      var text = unwrapChatMarks(noMarks(part.attached ? part.raw.slice(0, part.raw.lastIndexOf(',')) : part.raw)).replace(RE_BULLET, '');
       var clean = cleanItemText(text);
       if (!clean) return { name: '', qty: '' };
       var r = parseQty(clean);
       if (part.attached && part.qty.length <= QTY_LIMIT) return { name: r.name, qty: part.qty };
       return r;
     }
+    // "שמן: זית", "בשר: טחון", "מים: שישייה": a product word before a colon (no title: stripHeaderPrefix kept it)
+    // starts the item's name ("שמן זית", "בשר טחון"); a pack word alone after it names that pack ("שישיית מים").
+    // Only a word the classifier knows for a product as it is: "אמא: חלב" and "חשוב: חלב" stay as typed.
+    function joinColonHead(line) {
+      var m = /^([^\s:：]{2,20})\s*[:：]\s*(\S.*)$/.exec(line);
+      if (!m || letters(m[1]) < 2 || letters(m[2]) < 2 || RE_QTY_ONLY.test(m[2]) || RE_SIZE_ONLY.test(m[2])) return line;
+      var c = classify(m[1]);
+      if (!c || !c.matched || c.confidence < 0.9 || normalize(c.matched) !== normalize(m[1])) return line;
+      if (m[2].split(/\s+/)[0] === m[1]) return m[2];                    // "בשר: בשר טחון"
+      var pack = PACK_CONSTRUCT[bareWord(m[2])];
+      return pack ? pack + ' ' + m[1] : m[1] + ' ' + m[2];
+    }
     // one pasted line (chat prefix already removed) → { items: [{name, qty}], skipped }
     function parseLine(line) {
       var items = [], skipped = 0;
+      line = noMarks(line);
+      if (isHeaderLine(line)) return { items: [], skipped: 1 };
+      line = joinColonHead(unwrapChatMarks(stripHeaderPrefix(line)));
       splitParts(line).forEach(function (part) {
         var src = part.raw.replace(RE_BULLET, '');
         var noEmoji = src.replace(EMOJI_RE, '').replace(/\s+/g, ' ').trim();
@@ -817,7 +1000,8 @@
       return { items: items, skipped: skipped };
     }
 
-    return { parseQuantity: parseQty, cleanItemText: cleanItemText, splitParts: splitParts, parsePart: parsePart, parseLine: parseLine };
+    return { parseQuantity: parseQty, cleanItemText: cleanItemText, splitParts: splitParts, parsePart: parsePart, parseLine: parseLine, isHeaderLine: isHeaderLine,
+      stripHeaderPrefix: stripHeaderPrefix, unwrapChatMarks: unwrapChatMarks };
   }
 
   // ----------------------------------------------------------- engine factory
@@ -1275,6 +1459,9 @@
       splitParts: P.splitParts,
       parsePart: P.parsePart,
       parseLine: P.parseLine,
+      isHeaderLine: P.isHeaderLine,
+      stripHeaderPrefix: P.stripHeaderPrefix,
+      unwrapChatMarks: P.unwrapChatMarks,
       stats: { terms: suggestList.length, phrases: phrases.size, maxTokens: maxTokens }
     };
   }

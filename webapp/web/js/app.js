@@ -2103,6 +2103,9 @@ const CHAT_PREFIX = [
 const CHAT_SYSTEM = /^(?:<[^>]{0,60}>|(?:image|video|audio|sticker|GIF|document) omitted|ההודעה נמחקה|הודעה זו נמחקה|This message was deleted)$/i;
 function isChatLine(t) { return CHAT_PREFIX.some(r => r.test(t)); }
 function stripChat(line) { for (const r of CHAT_PREFIX) { if (r.test(line)) return line.replace(r, ''); } return line; }
+/* invisible direction marks (RLM/LRM, embeddings, isolates, BOM) a copied chat line carries anywhere in it */
+const BIDI_MARKS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
+function noMarks(t) { return String(t == null ? '' : t).replace(BIDI_MARKS, ''); }
 function validAisle(k) { if (!k || !CAT || typeof k !== 'string') return false; const t = CAT.byId(k); return !!(t && t.id === k); }
 /* chip resolution (05 §6.2): manual → remembered fix → active suggestion → classifier */
 function abKey(name) {
@@ -2221,8 +2224,8 @@ function findByNorm(n) {
 }
 function commitAdd(name, qty, key, o) {
   o = o || {};
-  name = String(name || '').trim().slice(0, 80);
-  qty = String(qty || '').trim();
+  name = noMarks(name || '').trim().slice(0, 80);
+  qty = noMarks(qty || '').trim();
   if (!name) { abError('צריך גם שם מוצר'); return false; }
   if (!canWrite()) { abError('אין חיבור כרגע. המוצר לא נוסף.'); return false; }
   const n = normName(name) || name;
@@ -2545,7 +2548,7 @@ function parsePaste(text) {
   let dup = 0, capped = false, skipped = 0, clipped = 0;
   String(text || '').split(/\r?\n/).forEach(rawLine => {
     if (!rawLine.trim()) return;
-    const line = stripChat(rawLine).trim();                                   // WhatsApp prefix first, so its comma never splits
+    const line = stripChat(noMarks(rawLine)).trim();                          // WhatsApp prefix first, so its comma never splits
     if (!line || CHAT_SYSTEM.test(line)) { skipped++; return; }
     const parsed = parseApi().parseLine(line);                                   // bullets, emoji, filler, chit-chat, qty (categories.js)
     skipped += parsed.skipped;
@@ -3216,8 +3219,9 @@ function rowPriceHtml(item) {
 function savePriceResult(r) {
   const per = {}, ids = itemIndex();
   Object.keys(r.perItem || {}).forEach(id => { const it = ids.get(id), e = r.perItem[id]; if (it && e && e.min_price) per[id] = it.barcode ? { p: e.min_price, c: e.chain_name || '', bc: it.barcode } : { p: e.min_price, c: e.chain_name || '', q: it.name }; });
-  const s0 = r.stores && r.stores[0];
-  const head = s0 ? { chain: s0.store.chain_name || '', name: s0.store.name || '', total: s0.total, missing: (s0.missing || []).length } : null;
+  const s0 = r.stores && rankStores(r.stores)[0];
+  // a partial top basket is shown by what the whole list would cost there (est), never as "הכי זול"
+  const head = s0 ? { chain: s0.store.chain_name || '', name: s0.store.name || '', total: isFullBasket(s0) ? s0.total : (s0.est_total || s0.total), missing: missingCount(s0), partial: !isFullBasket(s0) } : null;
   store.setJson(priceKey(), { at: Date.now(), per, head });
   syncPricePer();
 }
@@ -3289,7 +3293,7 @@ async function openPrices(returnFocus) {
   if (!currentListId || !stateLoaded) { toast('הרשימה עוד לא נטענה'); return; }
   if (holdIds.size) departNow();
   if (priceState.basketList !== currentListId) { priceState.basket = null; priceState.open.clear(); }
-  priceState.showAll = false;
+  priceState.showAll = false; priceState.showFew = false;
   const firstUse = !priceState.prefs;
   if (firstUse) { priceState.status = 'loading'; priceState.error = null; }
   Sheet.open('pricesSheet', { returnFocus });
@@ -3356,8 +3360,9 @@ async function loadBasket(o) {
   else { priceState.status = 'error'; priceState.error = r._status === 0 ? 'offline' : 'upstream'; }
   renderPrices();
   if (priceState.status === 'ok') {
-    const s0 = priceState.basket.stores[0];
-    announce(s0 ? `הכי זול: ${storeTitle(s0.store)}, ${ils(s0.total)}` : 'אין עדיין מחירים לסל');
+    const s0 = rankStores(priceState.basket.stores)[0];
+    announce(!s0 ? 'אין עדיין מחירים לסל' : isFullBasket(s0) ? `הכי זול: ${storeTitle(s0.store)}, ${ils(s0.total)}`
+      : `הכי משתלם: ${storeTitle(s0.store)}${Number.isFinite(parseFloat(s0.est_total)) ? `, כ־${ils(s0.est_total)}` : ''}`);
   }
 }
 /* a list change while the results are open (a link, an undo, another member's add): recheck quietly */
@@ -3384,18 +3389,46 @@ function missingNames(s) {
 }
 /* list items (not barcodes) a store is missing: two items linked to one product are two missing items */
 function missingCount(s) {
-  if (Array.isArray(s.missing_items) && s.missing_items.length) return s.missing_items.length;
+  if (Array.isArray(s.missing_items)) return s.missing_items.length;
   const n = itemNamesFor(s.missing).length; return n || (s.missing || []).length;
 }
 function storeTitle(st) { return [st.chain_name, st.name].filter(Boolean).join(' '); }
-/* totals compare only between complete baskets: complete first by total, then partial ones by score (the server
-   orders the same way before its top-10 cut; this keeps an older server's answer honest too) */
-function isFullBasket(s) { return !(Array.isArray(s.missing) && s.missing.length); }
+/* complete: the store has every item some store in range has (the server says so; an item found nowhere is not a
+   gap). The server ranks by coverage, then by the estimated full total (est_total): its order is kept. An older
+   server only sends upstream's order: complete baskets first by total, then partial ones by score. */
+function isFullBasket(s) { return typeof s.complete === 'boolean' ? s.complete : !(Array.isArray(s.missing) && s.missing.length); }
 function rankStores(stores) {
+  if (stores.every(s => s.est_total !== undefined)) return stores.slice();
   const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : Infinity; };
   return stores.slice().sort((a, b) => (isFullBasket(b) - isFullBasket(a))
     || (isFullBasket(a) ? num(a.total) - num(b.total) : num(a.score) - num(b.score))
     || num(a.store.distance_km) - num(b.store.distance_km));
+}
+/* found: a linked product some branch sells (it has a price), or a text item some branch matched */
+function foundCount(b) { return b.linked.filter(id => b.perItem && b.perItem[id]).length + (Array.isArray(b.matched) ? b.matched.length : 0); }
+const LOW_COVERAGE = 0.5;   // under half of the found items: listed apart, collapsed
+/* a branch's distance means something only when its own address was located; a branch placed at its city's centre
+   (geom_source 'city') shows the city alone */
+function exactPlace(st) { return st.location_exact !== false && !(st.geom_source && st.geom_source !== 'address'); }
+/* a product's pack size for a row ("500 גרם", "12 יח׳", "1.5 ליטר"); '' when the data can't be trusted */
+function unitLabel(ut) {
+  const t = String(ut || '').trim();
+  if (/^(?:קילוגרם|קילו|ק["״]?ג|kg)$/i.test(t)) return 'ק״ג';
+  if (/^(?:מיליליטר|מ["״]?ל|ml)$/i.test(t)) return 'מ״ל';
+  if (/^(?:גרם|גר['׳]?|g|gr)$/i.test(t)) return 'גרם';
+  if (/^(?:ליטר|l|lt)$/i.test(t)) return 'ליטר';
+  return t;
+}
+function packSize(x) {
+  const name = String(x.name_he || ''), uq = parseFloat(x.unit_qty), ut = String(x.unit_type || '').trim();
+  const cnt = /(\d+)\s*(?:יח|יחידות)(?![א-ת])/.exec(name);
+  if (/^(?:יח|יחיד)/.test(ut)) {                                   // "1 יחידות" under "ביצים 12 יח" says nothing
+    if (cnt && +cnt[1] > 1) return `${cnt[1]} יח׳`;
+    return Number.isFinite(uq) && uq > 1 && uq % 1 === 0 ? `${uq} יח׳` : '';
+  }
+  if (!Number.isFinite(uq) || uq <= 0 || !ut) return '';
+  if (cnt || /(^|\s)(?:ביצים|ביצי)(?=\s|$)/.test(name)) return '';      // a counted pack stored as a weight
+  return `${NF1.format(uq)} ${unitLabel(ut)}`;
 }
 const STORES_SHOWN = 6;   // the cheapest + the next 5; "הצגת עוד" for the rest (up to 10)
 function prState(ic, title, sub, btn, act) {
@@ -3432,29 +3465,47 @@ function renderPrices() {
   const total = priced + b.unlinked.length;
   if (!total) { body.innerHTML = prState('i-cart', 'הרשימה ריקה', 'מוסיפים מוצרים, ואז אפשר לבדוק כמה הם עולים.', '', ''); return; }
   let h = '';
+  if (b.stores_in_range === 0) {
+    // no branch at all within the radius: not a matching problem, so no per-item linking either
+    const km = pr && Number.isFinite(+pr.radius_km) ? NF1.format(+pr.radius_km) : '';
+    body.innerHTML = prState('i-pin', 'אין סניפים באזור הזה', `לא מצאנו סניפים${km ? ` עד ${km} ק״מ` : ' באזור'}. אפשר להגדיל את המרחק או לבחור עיר.`, 'שינוי מיקום', 'loc');
+    return;
+  }
   if (!priced) {
-    // the price API only returns branches that sell something: no match and no branch in range look the same
+    // an older price API only returns branches that sell something: no match and no branch in range look the same
     h += prState('i-tag', 'לא מצאנו את המוצרים בסניפים באזור', 'אפשר לבחור לכל מוצר את המוצר המדויק בסופר, או להגדיל את המרחק.', 'שינוי מיקום', 'loc');
   } else if (!b.stores.length) {
     h += prState('i-pin', 'לא מצאנו סניפים עם המוצרים האלה', 'אפשר להגדיל את המרחק או לבחור אזור אחר.', 'שינוי מיקום', 'loc');
   } else {
     const ranked = rankStores(b.stores), itemsById = itemIndex();
-    // found: a linked product some branch sells (it has a price), or a text item some branch matched
-    const foundN = b.linked.filter(id => b.perItem && b.perItem[id]).length + (Array.isArray(b.matched) ? b.matched.length : 0);
-    const s0 = ranked[0], miss0 = missingCount(s0), base = isFullBasket(s0) ? parseFloat(s0.total) : NaN;
+    const foundN = foundCount(b);
+    const s0 = ranked[0], miss0 = missingCount(s0), full0 = isFullBasket(s0), base = full0 ? parseFloat(s0.total) : NaN;
     const missText = (n) => (n === 1 ? 'חסר מוצר אחד' : `חסרים ${n}`);
-    h += `<div class="pr-head" role="group" aria-label="התוצאה הזולה"><p class="pr-best">הכי זול: <bdi>${esc(storeTitle(s0.store))}</bdi> <span class="pr-sum">· ${ilsHtml(s0.total)}</span></p>`;
-    h += `<p class="pr-sub">${miss0 ? `<span class="pr-warn">סל חלקי · ${missText(miss0)}</span> · ` : ''}${foundN} מתוך ${total} מוצרים נמצאו בסופר</p></div>`;
-    const hiddenN = priceState.showAll ? 0 : Math.max(0, ranked.length - STORES_SHOWN);
-    h += `<h3 class="sgroup-title" id="prStoresTitle">${ranked.length > 1 ? 'השוואה בין הסניפים' : 'הסניף שנמצא'}</h3>`;
+    const est = (s) => { const n = parseFloat(s.est_total); return Number.isFinite(n) ? n : NaN; };
+    // the headline describes the store it names: a complete basket is "הכי זול" with its total; a partial one is
+    // "הכי משתלם" with what the whole list would cost (its items + the cheapest price elsewhere of the rest)
+    if (full0) h += `<div class="pr-head" role="group" aria-label="התוצאה הזולה"><p class="pr-best">הכי זול: <bdi>${esc(storeTitle(s0.store))}</bdi> <span class="pr-sum">· ${ilsHtml(s0.total)}</span></p>`;
+    else {
+      const e0 = est(s0);
+      h += `<div class="pr-head" role="group" aria-label="התוצאה המשתלמת"><p class="pr-best">הכי משתלם: <bdi>${esc(storeTitle(s0.store))}</bdi> <span class="pr-sum">· ${Number.isFinite(e0) ? `כ־${ilsHtml(e0)}` : ilsHtml(s0.total)}</span></p>`;
+    }
+    const have0 = Math.max(0, foundN - miss0);
+    const sub0 = full0 ? `כל ${foundN} המוצרים שנמצאו באזור יש בסניף`
+      : `<span class="pr-warn">סל חלקי · ${missText(miss0)}</span> · נמצאו בסניף ${have0} מתוך ${foundN} מוצרים${Number.isFinite(est(s0)) ? ` · כולל השלמה של ${miss0 === 1 ? 'מוצר אחד' : miss0 + ' מוצרים'} במחיר הזול באזור` : ''}`;
+    h += `<p class="pr-sub">${sub0}</p></div>`;
+    // branches with under half of the items are listed apart, collapsed: a drugstore is no basket option
+    const low = (s) => typeof s.coverage === 'number' && s.coverage < LOW_COVERAGE && s !== s0;
+    const main = ranked.filter(s => !low(s)), few = ranked.filter(low);
+    const hiddenN = priceState.showAll ? 0 : Math.max(0, main.length - STORES_SHOWN);
+    h += `<h3 class="sgroup-title" id="prStoresTitle">${main.length > 1 ? 'השוואה בין הסניפים' : 'הסניף שנמצא'}</h3>`;
     h += '<ul class="pr-stores" role="list" aria-labelledby="prStoresTitle">';
-    ranked.forEach((s, i) => {
+    const storeRow = (s, i) => {
       const id = 'ps-' + i, sid = String(s.store.id != null ? s.store.id : i);
       const open = priceState.open.has(sid);
       const missing = missingNames(s);
       const mcount = missingCount(s);
       const meta = [];
-      if (s.store.distance_km != null) meta.push(`${NF1.format(s.store.distance_km)} ק״מ`);
+      if (s.store.distance_km != null && exactPlace(s.store)) meta.push(`${NF1.format(s.store.distance_km)} ק״מ`);
       if (s.store.channel === 'online') meta.push('באתר'); else if (s.store.city) meta.push(s.store.city);
       const metaHtml = esc(meta.join(' · ')) + (mcount ? `<span class="pr-partial"><span class="pr-warn nowrap">סל חלקי · ${missText(mcount)}</span>${missing.length ? ': ' + esc(missing.join(', ')) : ''}</span>` : '');
       // the gap to the cheapest complete basket; a partial basket's total isn't comparable, so it gets none
@@ -3463,26 +3514,44 @@ function renderPrices() {
       else if (!mcount && Number.isFinite(base)) {
         const d = Math.round((parseFloat(s.total) - base) * 100) / 100;
         delta = d > 0 ? `<span class="pr-delta"><bdi dir="ltr">+${esc(ils(d))}</bdi><span class="sr"> יותר</span></span>` : '<span class="pr-delta">אותו מחיר</span>';
-      }
+      } else if (!mcount) {
+        // a complete basket under a partial top one: marked as such, with its gap to the top one's estimate
+        const e0 = est(s0), d = Number.isFinite(e0) ? Math.round((parseFloat(s.total) - e0) * 100) / 100 : NaN;
+        delta = `<span class="pr-delta pr-full">סל מלא${d > 0 ? ` · <bdi dir="ltr">+${esc(ils(d))}</bdi><span class="sr"> יותר מהמשתלם</span>` : ''}</span>`;
+      } else if (Number.isFinite(est(s))) delta = `<span class="pr-delta pr-est">כ־<bdi dir="ltr">${esc(ils(est(s)))}</bdi> עם השלמה</span>`;
       const lines = (s.lines || []).map(ln => {
         const promo = ln.promo_applied && typeof ln.promo_applied === 'object';
+        const size = ln.is_weighted ? '' : packSize(ln);
+        const sizeHtml = size ? `<span class="pr-size"> · <bdi>${esc(size)}</bdi></span>` : '';
         const promoHtml = promo ? `<span class="pr-promo">מבצע${ln.promo_applied.description ? ' · ' + esc(ln.promo_applied.description) : ''}</span>` : '';
         // found by the item's text: the list's words first, the store's product under them ("בערך" when the store
         // has no exact match); a tap picks the exact product, which then wins over the text
-        let name = `<bdi>${esc(ln.name_he || '')}</bdi>${promoHtml}`;
+        let name = `<bdi>${esc(ln.name_he || '')}</bdi>${sizeHtml}${promoHtml}`;
         if (ln.match === 'exact' || ln.match === 'similar') {
           const its = (Array.isArray(ln.item_ids) ? ln.item_ids : []).map(x => itemsById.get(x)).filter(Boolean);
           const label = [...new Set(its.map(x => x.name))].join(', ') || ln.query || '';
           const head = its.length ? `<button class="pr-line-link" type="button" data-link="${esc(its[0].id)}" aria-label="${esc(label)}, בחירת המוצר המדויק"><bdi>${esc(label)}</bdi></button>` : `<bdi>${esc(label)}</bdi>`;
-          name = `${head}<span class="pr-line-prod"><bdi>${esc(ln.name_he || '')}</bdi>${ln.match === 'similar' ? '<span class="pr-approx">בערך</span>' : ''}${promoHtml}</span>`;
+          name = `${head}<span class="pr-line-prod"><bdi>${esc(ln.name_he || '')}</bdi>${sizeHtml}${ln.match === 'similar' ? '<span class="pr-approx">בערך</span>' : ''}${promoHtml}</span>`;
         }
-        return `<li class="pr-line"><span class="pr-line-name">${name}</span><span class="pr-line-calc"><bdi dir="ltr">${esc(String(ln.qty))} × ${esc(ils(ln.unit_price))}</bdi></span><span class="pr-line-total">${ilsHtml(ln.line_total)}</span></li>`;
+        // the sum must add up: with a promotion, the list price struck through next to the price paid per unit;
+        // a weighed product's qty is in kg
+        const q = parseFloat(ln.qty), lt = parseFloat(ln.line_total), up = parseFloat(ln.unit_price);
+        const qtyTxt = ln.is_weighted ? `${NF2.format(q)} ק״ג` : String(ln.qty);
+        let unitTxt = esc(ils(ln.unit_price));
+        if (promo && q > 0 && Number.isFinite(lt) && Number.isFinite(up) && Math.abs(lt / q - up) >= 0.005) unitTxt = `<s>${esc(ils(up))}</s> ${esc(ils(lt / q))}`;
+        return `<li class="pr-line"><span class="pr-line-name">${name}</span><span class="pr-line-calc"><bdi dir="ltr">${esc(qtyTxt)} × ${unitTxt}</bdi></span><span class="pr-line-total">${ilsHtml(ln.line_total)}</span></li>`;
       }).join('');
-      h += `<li class="pr-store${mcount ? ' is-partial' : ''}" data-sid="${esc(sid)}"${open ? ' data-open' : ''}${hiddenN && i >= STORES_SHOWN ? ' hidden' : ''}><button class="pr-store-btn" type="button" aria-expanded="${open}" aria-controls="${id}"><span class="pr-rank" aria-hidden="true">${i + 1}</span><span class="pr-store-main"><bdi class="pr-store-name">${esc(storeTitle(s.store))}</bdi><span class="pr-store-meta">${metaHtml}</span></span><span class="pr-store-end"><span class="pr-store-total">${ilsHtml(s.total)}</span>${delta}</span>${icon('i-chevron-down', 'chev')}</button><div class="pr-lines" id="${id}"${open ? '' : ' inert'}><div class="pr-lines-clip"><ul role="list">${lines || `<li class="pr-missing">אין בסניף הזה אף מוצר מהסל</li>`}</ul></div></div></li>`;
-    });
-    h += '</ul>';
+      return `<li class="pr-store${mcount ? ' is-partial' : ''}" data-sid="${esc(sid)}"${open ? ' data-open' : ''}${hiddenN && i >= STORES_SHOWN && i < main.length ? ' hidden' : ''}><button class="pr-store-btn" type="button" aria-expanded="${open}" aria-controls="${id}"><span class="pr-rank" aria-hidden="true">${i + 1}</span><span class="pr-store-main"><bdi class="pr-store-name">${esc(storeTitle(s.store))}</bdi><span class="pr-store-meta">${metaHtml}</span></span><span class="pr-store-end"><span class="pr-store-total">${ilsHtml(s.total)}</span>${delta}</span>${icon('i-chevron-down', 'chev')}</button><div class="pr-lines" id="${id}"${open ? '' : ' inert'}><div class="pr-lines-clip"><ul role="list">${lines || `<li class="pr-missing">אין בסניף הזה אף מוצר מהסל</li>`}</ul></div></div></li>`;
+    };
+    h += main.map((s, i) => storeRow(s, i)).join('') + '</ul>';
     if (hiddenN) h += `<button class="btn btn-plain pr-more" type="button" data-pr="more">הצגת עוד (${hiddenN})</button>`;
+    if (few.length) {
+      h += `<details class="pr-few"${priceState.showFew ? ' open' : ''}><summary class="sgroup-title">סניפים עם מעט מהמוצרים (${few.length})</summary>`;
+      h += `<ul class="pr-stores" role="list">${few.map((s, i) => storeRow(s, main.length + i)).join('')}</ul></details>`;
+    }
   }
+  // list-wide: how many of the list's items some branch in the area has
+  if (priced && b.stores.length && b.unlinked.length) h += `<p class="pr-hint pr-found">${foundCount(b)} מתוך ${total} מוצרים נמצאו בסופרים באזור</p>`;
   if (b.unlinked.length) {
     h += `<h3 class="sgroup-title" id="prUnlinkedTitle">מוצרים בלי התאמה (${b.unlinked.length})</h3><p class="pr-hint">הקשה על מוצר כדי לבחור אותו בסופר</p><div class="sgroup pr-unlinked" role="group" aria-labelledby="prUnlinkedTitle">`;
     b.unlinked.forEach(u => { h += `<button class="srow" type="button" data-link="${esc(u.itemId)}">${icon('i-search')}<span class="srow-label"><bdi>${esc(u.name)}</bdi></span><svg class="icon chev icon--dir" aria-hidden="true"><use href="#i-chevron-fwd"/></svg></button>`; });
@@ -3516,6 +3585,8 @@ byId('pricesBody').addEventListener('click', e => {
     if (first) first.querySelector('.pr-store-btn').focus({ preventScroll: true });
   }
 });
+// the few-items group stays as the user left it across a quiet recheck
+byId('pricesBody').addEventListener('toggle', e => { if (e.target.matches && e.target.matches('.pr-few')) priceState.showFew = e.target.open; }, true);
 byId('pricesLocBtn').addEventListener('click', () => openLocation(byId('pricesLocBtn')));
 byId('menuPrices').addEventListener('click', fromSheet('actionsSheet', () => openPrices(moreBtn)));
 byId('priceCta').addEventListener('click', () => openPrices(byId('priceCta')));
@@ -3529,7 +3600,7 @@ function renderPriceEntry() {
   const cta = byId('priceCta');
   cta.hidden = !on || !total || editing;
   if (!cta.hidden) {
-    const sub = head && head.total ? `הכי זול: <bdi>${esc([head.chain, head.name].filter(Boolean).join(' '))}</bdi> <span class="nowrap">· ${ilsHtml(head.total)}</span>` : 'השוואת מחירים בסניפים שלידך';
+    const sub = head && head.total ? `${head.partial ? 'הכי משתלם' : 'הכי זול'}: <bdi>${esc([head.chain, head.name].filter(Boolean).join(' '))}</bdi> <span class="nowrap">· ${head.partial ? 'כ־' : ''}${ilsHtml(head.total)}</span>` : 'השוואת מחירים בסניפים שלידך';
     const el = byId('priceCtaSub'); if (el._h !== sub) { el.innerHTML = sub; el._h = sub; }
   }
 }
@@ -3676,7 +3747,7 @@ function openPicker(item, returnFocus) {
   cur.innerHTML = item.barcode ? `מותאם עכשיו: <b><bdi>${esc(item.productName || item.barcode)}</bdi></b>` : '';
   byId('pickFoot').hidden = !item.barcode;
   const inp = byId('pickInput');
-  inp.value = parseQuantity(item.name).name || item.name;
+  inp.value = (parseQuantity(item.name).name || item.name).split(/\s+/).filter(t => /[\p{L}\p{N}]/u.test(t)).join(' ');
   byId('pickResults').innerHTML = '';
   Sheet.open('pickSheet', { returnFocus, initialFocus: inp, onClose: () => { if (pick.ctl) pick.ctl.abort(); clearTimeout(pick.timer); pick.item = null; } });
   searchProducts(inp.value.trim());
@@ -3703,23 +3774,57 @@ async function searchProducts(q) {
     box.innerHTML = r._status === 0 ? pickState('i-offline', 'אין קליטה כרגע', 'אפשר לחפש כשתהיה קליטה.', true) : pickState('i-tag', 'החיפוש לא הצליח', 'שרת המחירים לא ענה. כדאי לנסות שוב.', true);
     return;
   }
-  pick.items = r.items;
-  if (!r.items.length) { box.innerHTML = pickState('i-search', 'לא מצאנו מוצר כזה', 'אפשר לנסות שם אחר או שם של יצרן.'); return; }
+  // nothing for every word ("דוריטוס סגול": no product says "סגול"): the same search with fewer words from the end,
+  // up to two tries, said above the rows
+  let shownQ = q;
+  const toks = q.split(/\s+/).filter(Boolean);
+  for (let k = toks.length - 1, tries = 0; !r.items.length && k >= 1 && tries < 2; k--, tries++) {
+    const q2 = toks.slice(0, k).join(' ');
+    if (q2.length < 2) break;
+    let r2;
+    try { r2 = await api(`/api/prices/search?q=${encodeURIComponent(q2)}&list=${encodeURIComponent(currentListId)}`, { signal: ctl.signal }); } catch (e) { r2 = null; }
+    if (seq !== pick.seq) return;
+    if (!r2 || r2._status !== 200 || !Array.isArray(r2.items)) break;
+    if (r2.items.length) { r = r2; shownQ = q2; }
+  }
+  // products sold somewhere in the area first (by how many branches), then the rest; stable within each
+  const sc = (x) => (x.min_price == null ? -1 : Number.isFinite(x.store_count) ? x.store_count : 0);
+  pick.items = r.items.map((x, i) => [x, i]).sort((a, b) => (sc(a[0]) > 0) === (sc(b[0]) > 0) ? a[1] - b[1] : sc(b[0]) - sc(a[0])).map(a => a[0]);
   const curBc = pick.item && pick.item.barcode;
-  box.innerHTML = '<div class="sgroup" role="list">' + r.items.map((x, i) => {
-    const uq = parseFloat(x.unit_qty);
-    const size = [Number.isFinite(uq) && uq > 0 ? NF1.format(uq) : '', x.unit_type || ''].filter(Boolean).join(' ');
-    const sub = [x.manufacturer, size].filter(Boolean).join(' · ');
+  // first row: no fixed product, each branch picks its own match for the item's text. A product sold by one chain
+  // (fresh produce, a chain's own code) would leave the item missing everywhere else. Shown with no results too.
+  const autoName = pick.item ? pick.item.name : '';
+  const auto = `<button class="srow no-icon pk-row pk-auto" type="button" role="listitem" data-pk="auto"${!curBc ? ' aria-current="true"' : ''}><span class="srow-label">כל מוצר מתאים (התאמה אוטומטית)<span class="srow-sub">כל סניף יתמחר את המוצר הזול שמתאים ל<bdi>"${esc(autoName)}"</bdi></span></span>${!curBc ? icon('i-check', 'check-mark') : ''}</button>`;
+  if (!r.items.length) {
+    box.innerHTML = pickState('i-search', 'לא מצאנו מוצר כזה', 'אפשר לנסות שם אחר או שם של יצרן.') + (pick.item ? `<div class="sgroup" role="list">${auto}</div>` : '');
+    return;
+  }
+  const fewer = shownQ !== q ? `<p class="pr-hint">אין מוצר עם כל המילים. מוצגות תוצאות ל<bdi>"${esc(shownQ)}"</bdi></p>` : '';
+  box.innerHTML = fewer + '<div class="sgroup" role="list">' + auto + pick.items.map((x, i) => {
+    const size = packSize(x);
+    const n = Number.isFinite(x.store_count) ? x.store_count : 0;
+    const where = String(x.barcode).startsWith('int:') && x.chain_name ? `רק ב${x.chain_name}` : '';
+    const count = x.min_price == null || !n ? '' : n === 1 ? 'בסניף אחד באזור' : `ב-${n} סניפים באזור`;
+    const sub = [where || x.manufacturer, size, count].filter(Boolean).join(' · ');
+    // twin rows (same name, maker and size) are told apart by their barcode's last digits
+    const hint = typeof x.barcode_hint === 'string' && /^\d{1,13}$/.test(x.barcode_hint)
+      ? `<span class="pk-hint"><span aria-hidden="true">ברקוד <bdi dir="ltr">…${esc(x.barcode_hint)}</bdi></span><span class="sr">ברקוד שמסתיים ב-${esc(x.barcode_hint)}</span></span>` : '';
+    const subHtml = [sub ? `<bdi>${esc(sub)}</bdi>` : '', hint].filter(Boolean).join('<span aria-hidden="true"> · </span>');
     const price = x.min_price == null ? '<span class="pk-price none">אין מחיר באזור</span>'
       : `<span class="pk-price"><bdi dir="ltr">${esc(ils(x.min_price))}${x.max_price && x.max_price !== x.min_price ? '–' + esc(ils(x.max_price)) : ''}</bdi></span>`;
     const current = curBc && x.barcode === curBc;
-    return `<button class="srow no-icon pk-row" type="button" role="listitem" data-i="${i}"${current ? ' aria-current="true"' : ''}><span class="srow-label"><bdi>${esc(x.name_he)}</bdi>${sub ? `<span class="srow-sub"><bdi>${esc(sub)}</bdi></span>` : ''}</span>${price}${current ? icon('i-check', 'check-mark') : ''}</button>`;
+    return `<button class="srow no-icon pk-row" type="button" role="listitem" data-i="${i}"${current ? ' aria-current="true"' : ''}><span class="srow-label"><bdi>${esc(x.name_he)}</bdi>${subHtml ? `<span class="srow-sub">${subHtml}</span>` : ''}</span>${price}${current ? icon('i-check', 'check-mark') : ''}</button>`;
   }).join('') + '</div>';
 }
 byId('pickInput').addEventListener('input', e => { clearTimeout(pick.timer); const q = e.target.value.trim(); pick.timer = setTimeout(() => searchProducts(q), 250); });
 byId('pickInput').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); searchProducts(e.target.value.trim()); } });
 byId('pickResults').addEventListener('click', e => {
   if (e.target.closest('[data-pk="retry"]')) { searchProducts(byId('pickInput').value.trim()); return; }
+  if (e.target.closest('[data-pk="auto"]')) {                       // automatic match: unlink, or nothing to change
+    if (pick.item && pick.item.barcode) chooseProduct(null, e.target.closest('[data-pk="auto"]'));
+    else Sheet.close('pickSheet', 'button');
+    return;
+  }
   const b = e.target.closest('.pk-row'); if (!b) return;
   const x = pick.items[+b.dataset.i]; if (x) chooseProduct(x, b);
 });

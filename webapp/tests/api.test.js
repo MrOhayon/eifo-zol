@@ -620,8 +620,22 @@ const RUN = String(Date.now() % 100000).padStart(5,'0'); const P = n => '05' + R
         : { barcode: 'int:7290027600007:888', name: 'לחם כפרי', price: 8 + i * 0.1, match: 'similar' }),
       'חלב': (i) => (i === 3 ? { barcode: B2, name: 'חלב 1% 1 ליטר', price: 5.5, match: 'similar' } : null),
       'חלב טרי': (i) => ({ barcode: B1, name: 'חלב 3% 1 ליטר', price: 0.5 + i * 0.01, match: i === 0 ? 'exact' : 'similar' }),   // B1 is also a linked product
+      // the quantities / ranking fixture: a drugstore (store 11) sells only ביסלי, store 2 lacks שמנת מתוקה
+      'ביסלי': (i) => ({ barcode: 'int:7290058140886:901', name: 'ביסלי גריל 70 גרם', price: i === 11 ? 1 : 4.5, match: 'exact' }),
+      'פסטה': (i) => (i === 11 ? null : { barcode: 'int:7290058140886:902', name: 'פסטה 500 גרם', price: 5 + i * 0.2, match: 'exact' }),
+      'שמנת מתוקה': (i) => (i === 11 || i === 2 ? null : { barcode: 'int:7290058140886:903', name: 'שמנת מתוקה 250 מ"ל', price: 6.9, match: 'exact' }),
+      'טונה': (i) => (i === 11 ? null : { barcode: 'int:7290058140886:904', name: 'טונה בשמן', price: 20 + i, match: 'exact' }),
+      'ביצים L 12': (i) => (i === 11 ? null : { barcode: 'int:7290058140886:905', name: 'ביצים L 12 יח', price: 14.5, match: 'exact' }),
+      'לחם פרוס': (i) => (i === 11 ? null : { barcode: 'int:7290058140886:906', name: 'לחם אחיד פרוס 750 גרם', price: 8.3, match: 'exact' }),
+      'מלפפונים': (i) => (i === 11 ? null : { barcode: 'int:7290058140886:907', name: 'מלפפון', price: 5.9, match: 'similar' }),
+      "קוטג' 5%": (i) => (i === 11 ? null : { barcode: 'int:7290058140886:908', name: "קוטג' 5% 250 גרם", price: 6.6, match: 'exact' }),
+      'נייר טואלט 32 גלילים': (i) => (i === 11 ? null : { barcode: 'int:7290058140886:909', name: 'נייר טואלט 32 גלילים', price: 33.9, match: 'similar' }),
+      'מטליות': (i) => (i === 11 ? null : { barcode: 'int:7290058140886:910', name: 'מטליות לחות 50', price: 9.9, match: 'exact' }),
+      'קפה': (i) => (i === 11 ? null : { barcode: 'int:7290058140886:911', name: 'קפה טורקי 100 גרם', price: 10.9, match: 'exact' }),
+      // a weighed product (per kg): grams → kg, pieces → 0.2 kg each; store 3 lacks it
+      'פלפל אדום': (i) => (i === 3 ? null : { barcode: 'int:7290058140886:912', name: 'פלפל אדום', price: 6, match: 'exact', weighted: true }),
     };
-    const fake = { mode: 'ok', health: 'ok', reqs: [] };
+    const fake = { mode: 'ok', health: 'ok', reqs: [], units: false, inRange: null, noBranches: false };
     const fakeSrv = httpMod.createServer((rq, rs) => {
       let d = ''; rq.on('data', c => { d += c; });
       rq.on('end', () => {
@@ -643,15 +657,40 @@ const RUN = String(Date.now() % 100000).padStart(5,'0'); const P = n => '05' + R
         if (fake.mode === 'noq' && u.pathname === '/v1/basket' && jb && Array.isArray(jb.items) && jb.items.some(x => x.q != null)) {
           rs.writeHead(422, { 'Content-Type': 'application/json' }); rs.end('{"detail":[{"msg":"Field required","loc":["body","items",0,"barcode"]}]}'); return;   // an API older than {q}
         }
+        if (u.pathname === '/v1/stores') return send(fake.noBranches ? [] : [STORES[0]]);   // the stores in range (limit 1)
+        if (fake.mode === 'empty' && u.pathname === '/v1/basket') return send({ stores: [], items_count: jb.items.length });   // an older API: no stores_in_range
+        if (fake.mode === 'many' && u.pathname === '/v1/basket') {
+          // the API's top 20 stores: none has 'לק 413'; asked for it alone, two other stores have it
+          const rare = (x) => x.q === 'לק 413';
+          if (jb.items.every(rare)) return send({ items_count: jb.items.length, stores: [900, 901].map((id, k) => ({ store: Object.assign({}, STORES[0], { id, chain_name: 'פארם-' + k }), total: (12.9 + k).toFixed(2),
+            available_count: 1, missing: [], penalty: '25.00', score: (12.9 + k).toFixed(2), lines: [{ barcode: '7290000000099', name_he: 'לק', qty: '1', unit_price: (12.9 + k).toFixed(2), line_total: (12.9 + k).toFixed(2), promo_applied: null, query: 'לק 413', match: 'exact' }] })) });
+          const stores = Array.from({ length: 20 }, (_, i) => {
+            const lines = jb.items.filter(x => !rare(x)).map(x => ({ barcode: '72900000001' + String(i).padStart(2, '0'), name_he: 'מוצר', qty: x.qty, unit_price: (5 + i).toFixed(2), line_total: (5 + i).toFixed(2), promo_applied: null, query: x.q, match: 'exact' }));
+            const total = lines.reduce((a, l) => a + parseFloat(l.line_total), 0).toFixed(2);
+            return { store: Object.assign({}, STORES[0], { id: 300 + i, distance_km: i }), total, available_count: lines.length, missing: jb.items.filter(rare).map(x => x.q), penalty: '25.00', score: total, lines };
+          });
+          return send({ items_count: jb.items.length, stores });
+        }
         if (fake.mode === 'mixed' && u.pathname === '/v1/basket') {
           // upstream order (score), shuffled on purpose: partial baskets with low totals, ties on total, an empty branch
           const S = (id, total, missing, score, dist, avail) => ({ store: Object.assign({}, STORES[0], { id, name: 'סניף ' + id, distance_km: dist }),
             total, available_count: avail == null ? 2 : avail, missing, penalty: '25.00', score, lines: [] });
-          return send({ items_count: 3, stores: [S(201, '5.00', [B1], '30.00', 2), S(202, '28.00', [], '28.00', 3), S(203, '22.50', [], '22.50', 4),
+          const s202 = S(202, '28.00', [], '28.00', 3);
+          s202.lines = [B1, B2, B3].map((b, k) => ({ barcode: b, name_he: 'מוצר ' + b, qty: '1', unit_price: ['10.00', '8.00', '10.00'][k], line_total: ['10.00', '8.00', '10.00'][k], promo_applied: null }));
+          return send({ items_count: 3, stores: [S(201, '5.00', [B1], '30.00', 2), s202, S(203, '22.50', [], '22.50', 4),
             S(204, '3.00', [B1, B2], '53.00', 1), S(205, '0.00', [B1, B2, B3], '75.00', 0.1, 0), S(206, '9.00', [B2], '34.00', 5), S(207, '22.50', [], '22.50', 1)] });
+        }
+        if (u.pathname === '/v1/openapi.json') {                          // an API that takes a basket item's unit
+          if (!fake.units) { rs.writeHead(404); rs.end('{"detail":"Not Found"}'); return; }
+          return send({ openapi: '3.1.0', components: { schemas: { BasketItemIn: { properties: { barcode: {}, q: {}, qty: {}, unit: { anyOf: [{ enum: ['g', 'kg', 'ml', 'l', 'unit'], type: 'string' }, { type: 'null' }] } } } } } });
         }
         if (u.pathname === '/v1/chains') return send([{ id: 2, slug: 'RAMI_LEVY', chain_code: '7290058140886', name_he: 'רמי לוי', store_count: 9 }, { id: 4, slug: 'SHUFERSAL', name_he: 'שופרסל', store_count: 40 }, { id: 'x', name_he: 'שבור' }]);
         if (u.pathname === '/v1/cities') return send([{ code: 3000, name_he: 'ירושלים', lat: 31.78, lon: 35.22, store_count: 51 }, { code: 831, name_he: 'ירוחם', lat: 30.98, lon: 34.92, store_count: 1 }]);
+        if (u.pathname === '/v1/search' && fake.twins) return send({ total: 4, items: [   // rows that read alike, a cut name
+          { barcode: '7290017617695', name_he: 'סטארקיסט פילה טונה', manufacturer: 'תאי', unit_qty: '120', unit_type: 'גרם', min_price: '12.50', max_price: '14.90', store_count: 8, barcode_hint: '7695' },
+          { barcode: '7290017617701', name_he: 'סטארקיסט פילה טונה', manufacturer: 'תאי', unit_qty: '120', unit_type: 'גרם', min_price: '12.50', max_price: '14.90', store_count: 8, barcode_hint: '<b>1</b>' },
+          { barcode: '7290116519722', name_he: 'גרביי אלגנט לגבר 40-', manufacturer: null, unit_qty: '1', unit_type: 'יחידות', min_price: '10.00', max_price: '20.00', store_count: 5 },
+          { barcode: '7290000000004', name_he: 'תפוגן סטיק ציפס 8*1.', manufacturer: null, unit_qty: '1', unit_type: 'יחידות', min_price: '9.90', max_price: '9.90', store_count: 2, barcode_hint: 12 }] });
         if (u.pathname === '/v1/search') return send({ total: 3, items: [
           { barcode: B1, name_he: 'חלב 3% 1 ליטר', manufacturer: 'תנובה', item_type: 1, chain_id: null, unit_qty: '1', unit_type: 'ליטר', min_price: '6.20', max_price: '7.10', store_count: 3 },
           { barcode: 'bad!', name_he: 'שבור', min_price: '1.00' },
@@ -663,8 +702,9 @@ const RUN = String(Date.now() % 100000).padStart(5,'0'); const P = n => '05' + R
               if (it.q != null) {                                            // free text: the store's own product, or missing
                 const m = QMATCH[it.q] && QMATCH[it.q](i);
                 if (!m) { missing.push(it.q); continue; }
-                const lt = m.price * parseFloat(it.qty); total += lt;
-                lines.push({ barcode: m.barcode, name_he: m.name, qty: it.qty, unit_price: m.price.toFixed(2), line_total: lt.toFixed(2), promo_applied: null, query: it.q, match: m.match });
+                const n = !m.weighted ? parseFloat(it.qty) : it.unit === 'g' ? parseFloat(it.qty) / 1000 : it.unit === 'unit' ? parseFloat(it.qty) * 0.2 : parseFloat(it.qty);
+                const lt = m.price * n; total += lt;
+                lines.push(Object.assign({ barcode: m.barcode, name_he: m.name, qty: m.weighted ? String(n) : it.qty, unit_price: m.price.toFixed(2), line_total: lt.toFixed(2), promo_applied: null, query: it.q, match: m.match }, m.weighted ? { is_weighted: true } : {}));
                 continue;
               }
               const up = priceAt(it.barcode, i);
@@ -675,7 +715,7 @@ const RUN = String(Date.now() % 100000).padStart(5,'0'); const P = n => '05' + R
             }
             return { store: st, total: total.toFixed(2), available_count: lines.length, missing, penalty: '25.00', score: (total + 25 * missing.length).toFixed(2), lines };
           }).sort((a, b) => a.score - b.score);
-          return send({ stores, items_count: jb.items.length });
+          return send(Object.assign({ stores, items_count: jb.items.length }, fake.inRange != null ? { stores_in_range: fake.inRange } : {}));
         }
         rs.writeHead(404); rs.end('{"detail":"not found"}');
       });
@@ -760,7 +800,8 @@ const RUN = String(Date.now() % 100000).padStart(5,'0'); const P = n => '05' + R
       fake.reqs = [];
       rr = await kc('/api/prices/search?q=' + enc('חלב') + '&list=' + U.listId, { token: U.token });
       const sq = fake.reqs.find(x => x.path === '/v1/search');
-      ok(rr.s === 200 && rr.j.items.length === 2 && rr.j.items.every(x => Object.keys(x).join() === 'barcode,name_he,manufacturer,unit_qty,unit_type,min_price,max_price,store_count'), 'search → {items:[barcode,name_he,manufacturer,unit_qty,unit_type,min_price,max_price,store_count]}, bad barcode dropped');
+      ok(rr.s === 200 && rr.j.items.length === 2 && Object.keys(rr.j.items[0]).join() === 'barcode,name_he,manufacturer,unit_qty,unit_type,min_price,max_price,store_count,chain_id', 'search → {items:[barcode,name_he,manufacturer,unit_qty,unit_type,min_price,max_price,store_count,chain_id]}, bad barcode dropped');
+      ok(rr.j.items[0].chain_id === null && rr.j.items[1].chain_id === 2 && rr.j.items[1].chain_name === 'רמי לוי' && !('chain_name' in rr.j.items[0]), 'a chain-only product (int:) carries its chain id and name; a global one none');
       ok(rr.j.items[0].min_price === '6.20' && rr.j.items[1].barcode === INT && rr.j.items[1].min_price === null, 'price strings kept, null min_price kept');
       ok(sq && sq.q.q === 'חלב' && sq.q.lat === '31.78' && sq.q.lon === '35.22' && sq.q.radius_km === '25' && sq.q.channels === 'store,online' && !sq.q.city, 'upstream search got the Hebrew q and the user\'s location prefs');
       fake.reqs = [];
@@ -772,6 +813,19 @@ const RUN = String(Date.now() % 100000).padStart(5,'0'); const P = n => '05' + R
       rr = await kc('/api/prices/search?q=' + enc('במבה'), { token: U2.token });
       const sq2 = fake.reqs.filter(x => x.path === '/v1/search').pop();
       ok(rr.s === 200 && sq2 && !sq2.q.lat && !sq2.q.city && sq2.q.channels === 'store', 'search without location prefs: no location sent, default channels');
+      rr = await kc('/api/prices/search?q=' + enc('חלב 3% – 1 ליטר\u200f') + '&list=' + U.listId, { token: U.token });
+      const sq3 = fake.reqs.filter(x => x.path === '/v1/search').pop();
+      ok(rr.s === 200 && sq3 && sq3.q.q === 'חלב 3% 1 ליטר', 'search: a token with no letter or digit ("–") and direction marks are not sent [' + (sq3 && sq3.q.q) + ']');
+      fake.twins = true;
+      rr = await kc('/api/prices/search?q=' + enc('סטארקיסט פילה טונה') + '&list=' + U.listId, { token: U.token });
+      fake.twins = false;
+      {
+        const it = (rr.j && rr.j.items) || [];
+        ok(rr.s === 200 && it.length === 4 && it[0].barcode_hint === '7695' && !('barcode_hint' in it[1]) && !('barcode_hint' in it[2]) && !('barcode_hint' in it[3]),
+          'search: a twin row\'s barcode_hint (its last digits) passes through; a malformed hint (markup, a number) and a row without one carry no key');
+        ok(it[2] && it[2].name_he === 'גרביי אלגנט לגבר…' && it[3] && it[3].name_he === 'תפוגן סטיק ציפס…',
+          'search: a name cut at 20 characters inside a size ("40-", "8*1.") ends at the cut with "…" [' + it.slice(2).map(x => x.name_he).join(' | ') + ']');
+      }
       rr = await kc('/api/prices/cities?q=' + enc('יר'), { token: U.token });
       ok(rr.s === 200 && rr.j.cities[0].name_he === 'ירושלים' && rr.j.cities[0].lat === 31.78 && fake.reqs.some(x => x.path === '/v1/cities' && x.q.q === 'יר'), 'cities proxied');
 
@@ -798,7 +852,10 @@ const RUN = String(Date.now() % 100000).padStart(5,'0'); const P = n => '05' + R
         const breadLine = (s) => s && s.lines.find(l => l.query === 'לחם');
         ok(breadLine(s0) && breadLine(s0).match === 'exact' && breadLine(s6).match === 'similar' && breadLine(s6).name_he === 'לחם כפרי' && breadLine(s6).item_ids.join() === idOf(m.state, 'לחם'),
           'each store says which product it matched for an item (exact / similar) and which list item the line answers');
-        ok(s3 && s3.missing_items.length === 4 && !s3.missing_items.includes(idOf(m.state, 'חלב')) && s0.missing_items.includes(idOf(m.state, 'חלב')) && s0.missing.includes('עגבניות'), 'missing_items: the list items a store lacks (upstream missing holds the queries)');
+        ok(s3 && s3.missing_items.length === 0 && s3.complete === true && s0.missing_items.join() === idOf(m.state, 'חלב') && s0.missing.join() === 'חלב' && s0.complete === false,
+          'missing / missing_items: only items some store has (חלב at store 3); items found nowhere are no store\'s gap');
+        ok(tj.stores[0].store.id === 103 && tj.found_count === 2 && s0.coverage === 0.5 && s0.est_total === (parseFloat(s0.total) + 11).toFixed(2) && s3.est_total === s3.total,
+          'the one complete store ranks first; est_total = total + the cheapest price elsewhere of each gap; coverage of the found items [' + tj.stores.map(s => s.store.id).join() + ']');
       }
       let un = next(wu, 'undoable');
       m = await ksend(wu, { type: 'linkProduct', listId: U.listId, itemId: idOf(m.state, 'חלב'), barcode: B1, productName: 'חלב 3% 1 ליטר', remember: true });
@@ -851,7 +908,7 @@ const RUN = String(Date.now() % 100000).padStart(5,'0'); const P = n => '05' + R
         ok(tj.perItem[idOf(m.state, 'חלב')].min_price === '6.20' && fresh.every(id => tj.perItem[id].min_price === '0.50'), 'a text line whose product is also a linked barcode prices only the text items (and the linked item keeps its own price)');
         const s0 = tj.stores.find(s => s.store.id === 101) || tj.stores[0];
         const qLine = s0.lines.find(l => l.query === 'חלב טרי'), bLine = s0.lines.find(l => l.barcode === B1 && !l.query);
-        ok(qLine && bLine && qLine.barcode === B1 && qLine.item_ids.sort().join() === fresh.sort().join() && !bLine.item_ids.some(id => fresh.includes(id)) && s0.missing_items.includes(cheese.id) && !s0.missing_items.includes(lone.id),
+        ok(qLine && bLine && qLine.barcode === B1 && qLine.item_ids.sort().join() === fresh.sort().join() && !bLine.item_ids.some(id => fresh.includes(id)) && !s0.missing_items.includes(cheese.id) && !s0.missing_items.includes(lone.id),
           'same product by text and by barcode: separate lines, each with its own items');
       }
       {
@@ -865,6 +922,114 @@ const RUN = String(Date.now() % 100000).padStart(5,'0'); const P = n => '05' + R
         ok(rr.s === 200 && sent === 'q,b' && Array.isArray(tj.stores) && tj.stores.length > 0 && Array.isArray(tj.matched) && !tj.matched.length
           && tj.unlinked.some(x => x.name === 'חלב טרי') && tj.perItem[idOf(m.state, 'חלב')].min_price === '6.20', 'older price API (422 on {q}): retried with the linked items only [' + sent + ']');
         await kc('/api/prices/prefs', { method: 'POST', token: U.token, body: { radius_km: 25 } });
+      }
+
+      console.log('prices: quantities, list headers, ranking by coverage');
+      {
+        const U3 = (await kc('/api/auth', { method: 'POST', body: { phone: P(47), name: 'כמויות', gender: 'f' } })).j;
+        await kc('/api/prices/prefs', { method: 'POST', token: U3.token, body: { lat: 31.78, lon: 35.22, radius_km: 15 } });
+        const w3 = await sock(U3.token, U3.listId, false, K.base);
+        // as an older client sends them: the header line as an item, a name that still holds its size and an RLM
+        const m3 = await ksend(w3, { type: 'addPasted', items: [{ name: 'רשימת קניות לסופר' }, { name: 'ביסלי', qty: '80 גרם' }, { name: 'פסטה', qty: '500 גרם' },
+          { name: 'שמנת מתוקה', qty: '250 מ"ל' }, { name: 'טונה', qty: '2 קופסאות' }, { name: 'ביצים L', qty: '12' }, { name: 'לחם פרוס – 750 גרם\u200f' },
+          { name: 'מלפפונים', qty: '1/2 ק"ג' }, { name: "קוטג' 5%" }, { name: 'גלילי נייר טואלט', qty: '32' }, { name: 'מטליות', qty: '10 יח' }, { name: 'קפה', qty: '100ג' }, { name: '*בשר*' }] });
+        const bread = items(m3.state).find(i => i.name.startsWith('לחם פרוס'));
+        ok(items(m3.state).some(i => i.name === '*בשר*') && !items(m3.state).some(i => i.name === 'בשר'), 'a chat-bold title from an older client ("*בשר*") is stored with its marks, so it stays a title (not the product "בשר")');
+        ok(bread && bread.name === 'לחם פרוס – 750 גרם', 'addPasted strips direction marks from a name (the trailing separator rule then works) [' + (bread && JSON.stringify(bread.name)) + ']');
+        fake.reqs = [];
+        rr = await kc('/api/prices/basket', { method: 'POST', token: U3.token, body: { listId: U3.listId } });
+        const tb = (fake.reqs.find(x => x.path === '/v1/basket') || {}).body, tj = rr.j || {};
+        const sent = tb ? tb.items.map(x => x.q + '=' + x.qty + (x.unit ? ':' + x.unit : '')).sort().join(',') : '';
+        const want = ['ביסלי=1', 'פסטה=1', 'שמנת מתוקה=1', 'טונה=2', 'ביצים L 12=1', 'לחם פרוס=1', 'מלפפונים=0.5', "קוטג' 5%=1", 'נייר טואלט 32 גלילים=1', 'מטליות=1', 'קפה=1'].sort().join();
+        ok(rr.s === 200 && sent === want, 'older API: a pack size is one pack (80 g, 500 g, 250 ml, 100ג, 750 g in the name), a weighed aisle takes kg (1/2 ק"ג → 0.5), a carton count goes into the query, 32 rolls / 10 wipes are one pack (the roll count as a size the API reads: "32 גלילים"), a geresh stays, the header is not sent [' + sent + ']');
+        ok(tj.unlinked && tj.unlinked.length === 0 && tj.stores.length === 10 && tj.stores.every(s => (s.store.id === 102 ? s.complete === false && s.missing.join() === 'שמנת מתוקה' : s.complete === true && !s.missing.length)),
+          'a stored header is neither priced nor listed as unlinked (nothing to link it to), and no gap of any store; the stores that have every found item are complete');
+        const ids = (tj.stores || []).map(s => s.store.id);
+        const s102 = (tj.stores || []).find(s => s.store.id === 102);
+        ok(ids[0] === 100 && !ids.includes(111) && s102 && s102.coverage > 0.9 && parseFloat(s102.est_total) > parseFloat(s102.total) && tj.stores.every((s, k) => !k || parseFloat(s.est_total) >= parseFloat(tj.stores[k - 1].est_total)),
+          'ranking: by estimated full total among stores with ~all items (10 of 11 counts, its gap filled at the cheapest price elsewhere); a 1-of-11 drugstore with the lowest total is not in the top 10 [' + ids.join() + ']');
+        fake.inRange = 0;
+        await kc('/api/prices/prefs', { method: 'POST', token: U3.token, body: { radius_km: 16 } });
+        rr = await kc('/api/prices/basket', { method: 'POST', token: U3.token, body: { listId: U3.listId } });
+        fake.inRange = null;
+        ok(rr.s === 200 && rr.j.stores_in_range === 0, 'stores_in_range passes through (0: no branch in range at all)');
+        // an older API (no stores_in_range) with no store selling anything: the stores list says whether any branch is in range
+        fake.mode = 'empty'; fake.noBranches = true; fake.reqs = [];
+        await kc('/api/prices/prefs', { method: 'POST', token: U3.token, body: { radius_km: 17 } });
+        rr = await kc('/api/prices/basket', { method: 'POST', token: U3.token, body: { listId: U3.listId } });
+        const stq = fake.reqs.find(x => x.path === '/v1/stores');
+        ok(rr.s === 200 && rr.j.stores_in_range === 0 && stq && stq.q.limit === '1' && stq.q.radius_km === '17' && stq.q.lat === '31.78',
+          'no store sells anything and the stores list in range is empty → stores_in_range 0 ("אין סניפים באזור הזה")');
+        fake.noBranches = false;
+        await kc('/api/prices/prefs', { method: 'POST', token: U3.token, body: { radius_km: 18 } });
+        rr = await kc('/api/prices/basket', { method: 'POST', token: U3.token, body: { listId: U3.listId } });
+        ok(rr.s === 200 && !('stores_in_range' in rr.j) && rr.j.stores.length === 0, 'branches in range but no product found → no stores_in_range (the "not found" state)');
+        // the API's top 20 stores lack an item that other stores in range sell: one more call for that item alone
+        fake.mode = 'many';
+        const m3b = await ksend(w3, { type: 'addPasted', items: [{ name: 'לק 413' }] });
+        const lak = items(m3b.state).find(i => i.name === 'לק 413');
+        await kc('/api/prices/prefs', { method: 'POST', token: U3.token, body: { radius_km: 19 } });
+        fake.reqs = [];
+        rr = await kc('/api/prices/basket', { method: 'POST', token: U3.token, body: { listId: U3.listId } });
+        const calls = fake.reqs.filter(x => x.path === '/v1/basket');
+        const tjm = rr.j || {}, st0 = (tjm.stores || [])[0] || {};
+        ok(rr.s === 200 && calls.length === 2 && calls[1].body.items.length === 1 && calls[1].body.items[0].q === 'לק 413' && calls[1].body.radius_km === 19,
+          'an item none of the top 20 stores has: asked once more, alone [' + calls.map(c => c.body.items.length).join() + ']');
+        ok(lak && tjm.matched.includes(lak.id) && !tjm.unlinked.some(x => x.itemId === lak.id) && tjm.perItem[lak.id] && tjm.perItem[lak.id].min_price === '12.90' && tjm.perItem[lak.id].chain_name === 'פארם-0',
+          'that item is found in the area (matched, its cheapest price), not "מוצרים בלי התאמה"');
+        ok(st0.missing_items && st0.missing_items.includes(lak.id) && st0.complete === false && parseFloat(st0.est_total) === Math.round((parseFloat(st0.total) + 12.9) * 100) / 100
+          && !(tjm.stores || []).some(s => s.store.id >= 900), 'each store shows it as a gap filled at the cheapest price elsewhere; the probe\'s stores are no basket option');
+        fake.reqs = [];
+        await kc('/api/prices/basket', { method: 'POST', token: U3.token, body: { listId: U3.listId } });
+        ok(!fake.reqs.length, 'the probe is cached with the basket');
+        fake.mode = 'ok';
+        w3.close();
+      }
+      {
+        // an API that takes `unit`: amounts and piece counts go as they are, explicit packs as a pack count
+        fake.units = true;
+        const KU = await spawnShop({ EIFOZOL_URL: FAKE });
+        const kuc = (p, o) => fetchAt(KU.base, p, o);
+        const U4 = (await kuc('/api/auth', { method: 'POST', body: { phone: P(48), name: 'יחידות', gender: 'm' } })).j;
+        await kuc('/api/prices/prefs', { method: 'POST', token: U4.token, body: { lat: 31.78, lon: 35.22 } });
+        const w4 = await sock(U4.token, U4.listId, false, KU.base);
+        await ksend(w4, { type: 'addPasted', items: [{ name: 'ביסלי', qty: '80 גרם' }, { name: 'שמנת מתוקה', qty: '1.5 ליטר' }, { name: 'טונה', qty: '2 קופסאות' },
+          { name: 'פסטה', qty: '3' }, { name: 'ביצים L', qty: '12' }, { name: 'מלפפונים', qty: 'חצי ק"ג' }, { name: 'לחם פרוס', qty: '100ג' },
+          { name: 'סטייקים', qty: '2' }, { name: 'טיטולים', qty: '2' }, { name: 'ביצים', qty: '2' }, { name: 'שישיות מים', qty: '2' }, { name: 'שישית מירינדה', qty: '2' },
+          { name: 'סודה', qty: '3 שישיות' }, { name: 'נייר טואלט', qty: '32 גלילים' }, { name: 'גלילי נייר מגבת' }, { name: 'לסופר: גבינת שמנת' }, { name: '_קוטג׳ 3%_' }, { name: 'מארז טונה', qty: '3' }, { name: 'רביעיית יוגורט' },
+          { name: '6 בקבוקי מים מינרלים 1.5 ליטר' }, { name: 'מיץ תפוזים', qty: '2 בקבוקי' }] });
+        fake.reqs = [];
+        rr = await kuc('/api/prices/basket', { method: 'POST', token: U4.token, body: { listId: U4.listId } });
+        fake.units = false;
+        const tb = (fake.reqs.find(x => x.path === '/v1/basket') || {}).body;
+        const sent = tb ? tb.items.map(x => x.q + '=' + x.qty + (x.unit ? ':' + x.unit : '')).sort().join(',') : '';
+        const want = ['ביסלי=80:g', 'שמנת מתוקה=1500:ml', 'טונה=2', 'פסטה=3', 'ביצים L 12=1', 'מלפפונים=500:g', 'לחם פרוס=100:g', 'סטייקים=2:unit', 'טיטולים=2', 'ביצים=2',
+          'שישיות מים=2:unit', 'שישית מירינדה=2:unit', 'שישיות סודה=3:unit', 'נייר טואלט 32 גלילים=1', 'נייר מגבת=1', 'גבינת שמנת=1', "קוטג' 3%=1",
+          'מארז טונה=3:unit', 'רביעיית יוגורט=1:unit', 'מים מינרלים 1.5 ליטר=6', 'מיץ תפוזים=2'].sort().join();
+        ok(rr.s === 200 && sent === want, 'unit-aware API (its OpenAPI lists BasketItemIn.unit): {qty: amount, unit: g|ml}; a plain count as pieces only for weighed aisles (2 steaks), else no unit (2 packs of diapers, 2 cartons of eggs); a count next to a pack word the API knows goes as unit "unit", which it reads as packs (3 six-packs, never pieces of one; a pack word in the qty moves into the query); a roll count is a size; a stored list title / chat marks / Hebrew geresh are cleaned from q; "בקבוקי" before a drink is a count of bottles, not part of q [' + sent + ']');
+        w4.close();
+        // duplicates of one item in different units ("פלפל אדום 3" pieces + "פלפל אדום 1 ק"ג"): two items of the same
+        // query, never 4 kg; an item with no qty joins a duplicate counted in pieces as one more piece
+        fake.units = true;
+        const U5 = (await kuc('/api/auth', { method: 'POST', body: { phone: P(49), name: 'כפולים', gender: 'f' } })).j;
+        await kuc('/api/prices/prefs', { method: 'POST', token: U5.token, body: { lat: 31.78, lon: 35.22 } });
+        const w5 = await sock(U5.token, U5.listId, false, KU.base);
+        const m5 = await ksend(w5, { type: 'addPasted', items: [{ name: 'פלפל אדום', qty: '3' }, { name: 'פלפל אדום', qty: '1 ק"ג' }, { name: 'סטייקים' }, { name: 'סטייקים', qty: '2' },
+          { name: 'במבה', qty: '2' }, { name: 'במבה', qty: '80 גרם' }, { name: 'קולה', qty: '2' }, { name: 'קולה' }] });
+        fake.reqs = [];
+        rr = await kuc('/api/prices/basket', { method: 'POST', token: U5.token, body: { listId: U5.listId } });
+        fake.units = false;
+        const tb5 = (fake.reqs.find(x => x.path === '/v1/basket') || {}).body;
+        const sent5 = tb5 ? tb5.items.map(x => x.q + '=' + x.qty + (x.unit ? ':' + x.unit : '')).sort().join(',') : '';
+        ok(rr.s === 200 && sent5 === ['פלפל אדום=3:unit', 'פלפל אדום=1000:g', 'סטייקים=3:unit', 'במבה=2', 'במבה=80:g', 'קולה=3'].sort().join(),
+          'duplicates in different units go as separate items of one query (3 peppers + 1 kg, 2 packs + 80 g); a duplicate with no qty is one more piece or pack [' + sent5 + ']');
+        const peppers = items(m5.state).filter(i => i.name === 'פלפל אדום').map(i => i.id).sort().join();
+        const st5 = (rr.j && rr.j.stores) || [];
+        const pl5 = st5.map(s => s.lines.filter(ln => ln.query === 'פלפל אדום'));
+        ok(st5.length && st5.every((s, k) => s.store.id === 103 ? !pl5[k].length && s.missing.filter(x => x === 'פלפל אדום').length === 1 : pl5[k].length === 1 && pl5[k][0].qty === '1.6' && pl5[k][0].line_total === '9.60' && pl5[k][0].item_ids.slice().sort().join() === peppers),
+          'each store shows one line for both: 0.6 kg + 1 kg = 1.6 kg at ₪9.60, answering both list items; a store without it lists it as missing once');
+        ok(rr.j && rr.j.matched && peppers.split(',').every(id => rr.j.matched.includes(id) && rr.j.perItem[id] && rr.j.perItem[id].min_price === '6.00'), 'both pepper items matched, with their price per kg');
+        w5.close();
       }
 
       console.log('prices: linkProduct validation');

@@ -285,6 +285,16 @@ def test_same_code_different_item_type_are_different_products() -> None:
     assert pf.duplicates == 0
 
 
+def test_chain_own_code_published_as_item_type_1_is_an_internal_item() -> None:
+    # The 7290000000xxx block is each chain's own produce / service codes.
+    pf = parse_prices(_doc(_item("7290000000138", "2.9", "2025-01-01T00:00:00", "כרוב לבן")))
+    (rec,) = pf.prices
+    assert rec.barcode == "int:7290661400001:7290000000138"
+    assert rec.item_type == 0 and rec.item_code == "7290000000138"
+    assert rec.product().chain_code == "7290661400001"
+    assert_record_invariants(pf, rec)
+
+
 def test_bad_rows_are_skipped_and_counted() -> None:
     pf = parse_prices(
         _doc(

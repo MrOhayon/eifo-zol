@@ -44,7 +44,18 @@ function clip(s, n) { return str(s).trim().slice(0, n); }
 // a dash / colon / bullet at either end of an item name is a separator left over from "עגבניות – 1 ק"ג" (same rule
 // as trimSeps in web/js/categories.js); inner hyphens stay ("קוקה-קולה")
 const ITEM_SEP_EDGES = /^[\s\-‐-―−:|·•*]+|[\s\-‐-―−:|·•*,;]+$/g;
-function itemName(s, n) { return clip(str(s).replace(ITEM_SEP_EDGES, ''), n); }
+// invisible direction marks (RLM/LRM, embeddings, isolates, BOM) that a copied chat line carries: they would keep
+// a trailing " –" on the name (an old client sends the name as pasted)
+const BIDI_MARKS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
+function noMarks(s) { return str(s).replace(BIDI_MARKS, ''); }
+function itemName(s, n) {
+  const raw = noMarks(s), t = raw.replace(ITEM_SEP_EDGES, '');
+  // a chat-bold title an older client sends as an item ("*בשר*") keeps its marks: stripped, it would be the
+  // product "בשר" (priced as meat); with them the price lookup knows it for a title
+  if (t.trim() && raw.trim() !== t.trim() && headerLine(raw) && !headerLine(t)) return clip(raw, n);
+  return clip(t, n);
+}
+function headerLine(s) { try { return !!(CAT && typeof CAT.isHeaderLine === 'function' && CAT.isHeaderLine(s)); } catch (e) { return false; } }
 function normPhone(p) { return str(p).replace(/\D/g, ''); }
 const isIdx = (v) => Number.isSafeInteger(v) && v >= 0 && v < 1e6;
 
@@ -320,7 +331,7 @@ function recategorize(L) {
 function pushItem(cat, name, qty, manual) {
   const n = itemName(name, LIMITS.item);
   if (!n) return null;
-  const it = { id: newItemId(), name: n, qty: clip(qty, LIMITS.qty) };
+  const it = { id: newItemId(), name: n, qty: clip(noMarks(qty), LIMITS.qty) };
   if (manual === true) it.manual = true;   // aisle picked explicitly by the user → recategorize leaves it alone
   cat.items.push(it);
   return it;
@@ -584,6 +595,33 @@ async function upstream(pathAndQuery, body) {
   if (!res.ok) { try { await res.arrayBuffer(); } catch (e) { /* drained */ } throw new UpstreamError('status ' + res.status); }
   try { return await res.json(); } catch (e) { throw new UpstreamError(`bad body (${e && e.name})`); }
 }
+// Does the price API take a basket item's `unit` ("g" | "ml" | "unit": qty is then an amount or a count of
+// pieces, and the API picks the packs per store)? Read from its OpenAPI schema, cached; an older API ignores unknown
+// fields and would multiply a price by 750 for "750 גרם", so without it the proxy sends its own pack count.
+const apiCaps = { base: null, units: false, at: 0, ttl: 0, checking: null };
+async function apiUnits() {
+  const base = pricesBase();
+  if (!base) return false;
+  if (apiCaps.base === base && Date.now() - apiCaps.at < apiCaps.ttl) return apiCaps.units;
+  if (apiCaps.checking) return apiCaps.checking;
+  apiCaps.checking = (async () => {
+    let units = false, ok = false;
+    try {
+      const j = await upstream('/v1/openapi.json');
+      const schemas = isPlainObj(j) && isPlainObj(j.components) && isPlainObj(j.components.schemas) ? j.components.schemas : {};
+      units = Object.values(schemas).some(sc => {
+        const pr = isPlainObj(sc) && isPlainObj(sc.properties) ? sc.properties : null;
+        if (!pr || !pr.q || !pr.barcode || !pr.qty || !isPlainObj(pr.unit)) return false;
+        const vals = JSON.stringify(pr.unit);                         // an enum (maybe inside anyOf) must list ours
+        return !/"enum"/.test(vals) || ['"g"', '"ml"', '"unit"'].every(v => vals.includes(v));
+      });
+      ok = true;
+    } catch (e) { units = false; }
+    Object.assign(apiCaps, { base, units, at: Date.now(), ttl: ok ? 600e3 : 60e3 });
+    return units;
+  })().finally(() => { apiCaps.checking = null; });
+  return apiCaps.checking;
+}
 // prices are decimal strings ("12.50"); anything else is dropped
 function priceStr(v) { const s = typeof v === 'number' && Number.isFinite(v) ? v.toFixed(2) : str(v); return /^\d{1,7}(\.\d{1,4})?$/.test(s) ? s : null; }
 const intOr = (v, d) => (Number.isSafeInteger(v) ? v : d);
@@ -649,43 +687,232 @@ function locParams(pr, withLocation) {
   q.set('channels', pr.channels.join(','));
   return q;
 }
-// the free-text qty of a list item → a basket quantity: its leading number (decimals too), 0.1..99, default 1.
-// Grams count in kg, like "1 ק"ג" (weighed goods are priced per kg): "500 גרם" → 0.5, not 500 → 99.
-function basketQty(q) {
-  const m = /^\s*(\d+(?:[.,]\d+)?)(?:\s*(גרם|גר['׳]?|ג['׳]|grams?|gr?)(?=$|[\s.,;)]))?/i.exec(str(q));
-  let n = m ? parseFloat(m[1].replace(',', '.')) : 1;
-  if (m && m[2]) n /= 1000;
-  return Math.min(99, Math.max(0.1, Number.isFinite(n) ? n : 1));
+// ---- list-item quantity → basket quantity ----
+// The qty text of a list item says one of: a count of packs ("2", "3 חבילות", "x2"), a weight ("1 ק"ג", "500 גרם",
+// "חצי קילו"), a volume ("250 מ"ל", "1.5 ליטר"), or what one pack holds ("32 גלילים"). parseAmount sorts it:
+// {count} | {g} | {ml} | {contents} | {} (nothing usable → one pack).
+const FRACTION_WORDS = [['שלושת רבעי', 0.75], ['חצי', 0.5], ['רבע', 0.25]];
+const VULGAR = { '½': 0.5, '¼': 0.25, '¾': 0.75 };
+const U_END = String.raw`(?=$|[\s.,;:)\]/-])`;
+const QTY_UNITS = [
+  ['kg', new RegExp(String.raw`^(?:ק["״׳']?ג|קילו(?:גרם|גרמים)?|kgs?|kilos?)${U_END}`, 'i')],
+  ['g', new RegExp(String.raw`^(?:גרם|גרמים|גר['׳]?|ג["'׳״]?|grams?|gr?)${U_END}`, 'i')],
+  ['ml', new RegExp(String.raw`^(?:מ["״׳']?ל|מיליליטר|ml|סמ["״]?ק|cc)${U_END}`, 'i')],
+  ['l', new RegExp(String.raw`^(?:ליטרים|ליטר|ליט['׳]|ל['׳]|ltr|lt|l)${U_END}`, 'i')],
+  // what one pack holds: never a number of packs
+  ['contents', new RegExp(String.raw`^(?:גלילים|גלילי|גליל|ג['׳]ל|דפים|דף|כביסות|כביסה|מטליות|ממחטות|טבליות|קפסולות)${U_END}`, 'i')],
+  // a count word: a count of packs, but a big "N יח'" is what one pack holds ("מטליות 10 יח'")
+  ['unit', new RegExp(String.raw`^(?:יח['׳]?|יחידות|יחידה|יחי|pcs?)${U_END}`, 'i')],
+  ['pack', new RegExp(String.raw`^(?:חבילות|חבילה|חב['׳]|מארזים|מארז|קופס(?:אות|ה|א|ת)|פחיות|פחית|בקבוקים|בקבוקי|בקבוק|שקיות|שקית|מגשים|מגש|צנצנות|צנצנת|זוגות|זוג|packs?)${U_END}`, 'i')],
+  // a pack of N ("2 שישיות"): a count of packs, and the pack word belongs in the query
+  ['multipack', new RegExp(String.raw`^(?:${'שישי(?:יה|ה|ת|ית|ות|יות)|רביעי(?:יה|ה|ת|ית|ות|יות)|שלישי(?:יה|ה|ת|ית|ות|יות)'})${U_END}`)],
+];
+// The pack words the price API knows (basket_match PACK_WORDS + "מארז"): a name holding one names a pack of N, so a
+// count next to it counts packs ("2 שישיות מים", "שישית מירינדה x2"). Whole words only: "ליום שישי" is no pack.
+const PACK_WORD_RE = /(^|\s)(?:שישי(?:יה|ה|ת|ית|ות|יות)|רביעי(?:יה|ה|ת|ית|ות|יות)|שלישי(?:יה|ה|ת|ית|ות|יות)|מארז|מארזי|מארזים)(?=$|[\s.,)])/;
+// The query words the unit-aware API itself reads as a pack (basket_match PACK_WORDS + GENERIC_PACK_WORDS, whole
+// tokens). For a query holding one, {qty: N, unit: "unit"} is N packs there ("3 שישיות מים" is 18 bottles); with no
+// unit it may read N as pieces of the pack (3 → one six-pack).
+const API_PACK_WORDS = new Set(['שישיה', 'שישייה', 'שישית', 'שישיית', 'שישיות', 'שישייות', 'רביעיה', 'רביעייה', 'רביעית', 'רביעיית',
+  'רביעיות', 'רביעייות', 'שלישיה', 'שלישייה', 'שלישית', 'שלישיית', 'שלישיות', 'שלישייות', 'מארז', 'מארזי']);
+const namesPack = (q) => str(q).split(' ').some(t => API_PACK_WORDS.has(t));
+const UNIT_CONTENTS_MIN = 10;      // "10 יח'" and up is a pack's contents, "2 יח'" is two packs
+function parseAmount(text) {
+  let s = noMarks(text).replace(/\s+/g, ' ').trim().replace(/^[xX×*]\s*/, '').replace(/\s*[xX×*]$/, '');
+  let n = null, m;
+  if ((m = /^(\d+)\s*\/\s*(\d+)/.exec(s)) && +m[2] > 0) n = +m[1] / +m[2];
+  else if ((m = /^(\d+(?:[.,]\d+)?)?\s*([½¼¾])/.exec(s))) n = (m[1] ? parseFloat(m[1].replace(',', '.')) : 0) + VULGAR[m[2]];
+  else if ((m = /^\d+(?:[.,]\d+)?/.exec(s))) n = parseFloat(m[0].replace(',', '.'));
+  else for (const [w, v] of FRACTION_WORDS) if (s === w || s.startsWith(w + ' ')) { n = v; m = [w]; break; }
+  let rest = (m && n != null ? s.slice(m[0].length) : s).replace(/^\s*[-–]?\s*/, '');
+  // "1 וחצי ק"ג", "2 וחצי"
+  if (n != null && n % 1 === 0 && /^וחצי(?=$|\s)/.test(rest)) { n += 0.5; rest = rest.slice(4).trim(); }
+  if (n != null && !(Number.isFinite(n) && n > 0)) return n === 0 ? { count: 0 } : {};
+  let unit = null;
+  for (const [u, re] of QTY_UNITS) if (re.test(rest)) { unit = u; break; }
+  if (n == null) n = unit && unit !== 'contents' ? 1 : null;             // "קילו", "ליטר": one of the unit
+  if (n == null) return {};
+  if (!rest) return { count: n };
+  switch (unit) {
+    case 'kg': return { g: n * 1000 };
+    case 'g': return { g: n };
+    case 'l': return { ml: n * 1000 };
+    case 'ml': return { ml: n };
+    case 'contents': return { contents: n, rolls: /^גליל/.test(rest) };
+    case 'unit': return n >= UNIT_CONTENTS_MIN ? { contents: n } : { count: n };
+    case 'pack': return { count: n, packs: true };
+    case 'multipack': return { count: n, packs: true, packWord: rest.split(' ')[0].replace(/[.,;:)\]/-]+$/, '') };
+    default: return {};                                                // a number with a word we don't know: one pack
+  }
+}
+// Aisles whose goods are mostly weighed at the counter and priced per kg: there a weight is the basket qty in kg.
+// Anywhere else a weight or volume is the size of one pack ("לחם 750 גרם" is one loaf, not 0.75 of one).
+const WEIGHED_AISLES = new Set(['produce_veg', 'produce_fruit', 'meat', 'fish']);
+// a count next to eggs is the carton size ("ביצים L 12", "12 ביצים"): one carton of that size
+const EGG_RE = /(^|[\s(])(?:ה?ביצים|ה?ביצי|ביצה)(?=$|[\s.,)])/;
+const EGG_PACKS = new Set([6, 10, 12, 18, 20, 24, 30]);
+// a name that already says what one pack holds ("גלילי נייר טואלט", "32 גלילים")
+const CONTENTS_NAME_RE = /(^|\s)(?:גלילים|גלילי|גליל|דפים|כביסות)(?=$|[\s.,)])/;
+// → { qty, amount, amount_unit ('g' | 'ml'), pieces, size }
+//  qty: the number of packs for an API that multiplies the unit price by qty (today's /v1/basket): a weight is kg
+//    for weighed aisles and one pack elsewhere, a volume one pack;
+//  amount + amount_unit: the asked weight / volume, sent as {qty: amount, unit} to an API that takes `unit`
+//    (it picks per store: kg for a weighed product, enough whole packs for a packed one);
+//  pieces: a plain count of goods sold by weight ("סטייקים 2", "3 יח'" in the meat or produce aisle), sent with
+//    unit "unit" to such an API (2 steaks, not 2 kg). Anywhere else a plain count goes with no unit: the API then
+//    reads a big count as pieces of a multi-pack ("יוגורט 8" → one 8-pack) and a small one as packs ("טיטולים 2" is
+//    two packs of diapers, never 2 diapers out of one pack; "ביצים 2" is two cartons);
+//  size: a carton size that goes into the query ("ביצים L 12"), with qty 1;
+//  packWord: a pack word from the qty ("מים" × "2 שישיות") that goes into the query, the qty then counts packs.
+function basketQty(q, name, aisle) {
+  const a = parseAmount(q), nm = str(name);
+  const clampCount = (n) => Math.min(99, Math.max(0.1, n));
+  if (a.count != null) {
+    if (EGG_RE.test(nm) && EGG_PACKS.has(a.count)) return { qty: 1, size: a.count };
+    if (CONTENTS_NAME_RE.test(nm) && a.count >= UNIT_CONTENTS_MIN) return /גליל/.test(nm) ? { qty: 1, rolls: a.count } : { qty: 1 };
+    if (a.packWord && !PACK_WORD_RE.test(nm)) return { qty: clampCount(a.count), packWord: a.packWord };
+    if (a.packs || PACK_WORD_RE.test(nm) || !WEIGHED_AISLES.has(aisle)) return { qty: clampCount(a.count) };
+    return { qty: clampCount(a.count), pieces: true };
+  }
+  if (a.g != null) {
+    const g = Math.min(10000, Math.round(a.g * 100) / 100);
+    return { qty: WEIGHED_AISLES.has(aisle) ? Math.min(99, Math.max(0.05, g / 1000)) : 1, amount: g, amount_unit: 'g' };
+  }
+  if (a.ml != null) return { qty: 1, amount: Math.min(10000, Math.round(a.ml * 100) / 100), amount_unit: 'ml' };
+  if (a.contents != null && EGG_RE.test(nm) && EGG_PACKS.has(a.contents)) return { qty: 1, size: a.contents };
+  if (a.contents != null && a.rolls) return { qty: 1, rolls: a.contents };
+  return { qty: 1 };
 }
 const fmtQty = (n) => String(Math.round(n * 100) / 100);
 // A list item's text → the free-text query for the price API ("2 עגבניות 🍅" → "עגבניות", "חלב (של תנובה)" →
 // "חלב"); '' when no word is left. Not normText: the API matches whole words of the product name literally, so
 // "צ'יפס", "חלב 3%" and "1.5" must keep their ' % and . marks.
 const QUERY_MAX = 80;
-function searchQuery(name) {
-  let s = str(name).replace(/\s+/g, ' ').trim();
+// a unit word left alone in the name (the parser found no number for it: "קילו עגבניות", "פרגיות מגשים") says
+// nothing about the product, and the API would match it literally ("חיתולים עד 6 קילו")
+const LONE_UNIT_WORDS = new Set(['קילו', 'קילוגרם', 'ק"ג', 'קג', 'ק״ג', 'גרם', 'גר', 'ליטר', 'מגש', 'מגשים', 'חבילה', 'חבילות', 'יח', "יח'", 'יח׳', 'יחידות']);
+const LIST_NUMBER_RE = /^\s*(?:\d{1,3}\s?[-–—.)]|[א-י][.)])\s+(?=\S)/;
+function searchParts(name) {
+  let s = noMarks(name).replace(/\s+/g, ' ').trim().replace(LIST_NUMBER_RE, '');
+  let qty = '';
   if (CAT) {
     try {
+      if (typeof CAT.isHeaderLine === 'function' && CAT.isHeaderLine(s)) return { q: '', qty: '', header: true };
+      // an item saved with its list's title ("לסופר: חלב") or chat formatting ("_חלב_")
+      if (typeof CAT.stripHeaderPrefix === 'function') s = CAT.stripHeaderPrefix(s);
+      if (typeof CAT.unwrapChatMarks === 'function') s = CAT.unwrapChatMarks(s);
       if (typeof CAT.cleanItemText === 'function') { const c = CAT.cleanItemText(s); if (c) s = c; }
-      if (typeof CAT.parseQuantity === 'function') { const n = CAT.parseQuantity(s).name; if (n) s = n; }
+      if (typeof CAT.parseQuantity === 'function') { const r = CAT.parseQuantity(s); if (r.name) { s = r.name; qty = r.qty || ''; } }
     } catch (e) { /* the raw text below */ }
   }
+  // "32 גלילי נייר טואלט": the API reads a pack's roll count from "32 גלילים", not from the construct form; with no
+  // number, "גלילי נייר טואלט" is the toilet paper itself (the word alone matches a paper-towel roll)
+  s = s.replace(/(\d)\s*גלילי(?=\s|$)/g, '$1 גלילים').replace(/^(?:גלילי|גליל)\s+(?=נייר(?:\s|$))/, '');
   const words = (t) => t
     .replace(/[֑-ׇ]/g, '')                              // niqqud and cantillation marks
+    // the Hebrew geresh / gershayim as the ASCII marks product names use ("קוטג׳" → "קוטג'"; the basket API
+    // matched "קוטג׳" nowhere)
+    .replace(/׳/g, "'").replace(/״/g, '"')
     .replace(/[^\p{L}\p{N}%'"׳״.\-\s]/gu, ' ')                    // emoji, bullets, punctuation
-    .replace(/(^|\s)[-'"׳״.]+/g, '$1').replace(/[-'"׳״.]+(?=\s|$)/g, '')   // stray marks at word edges
+    .replace(/(^|\s)[-'"׳״.]+/g, '$1').replace(/[-"״.]+(?=\s|$)/g, '')   // stray marks at word edges…
+    .replace(/(?<![א-ת])['׳]+(?=\s|$)/g, '')                     // …but a geresh ends a Hebrew word ("קוטג'", "צ'יפס")
     .split(/\s+/).filter(Boolean);
   const letters = (w) => w.join('').replace(/[^\p{L}]/gu, '').length;
-  let toks = words(s.replace(/\([^)]*\)|\[[^\]]*\]/g, ' '));        // a note in brackets is no part of the product
+  const strip = (w) => { const k = w.filter((t, i) => !(LONE_UNIT_WORDS.has(t) && !/\d/.test(w[i - 1] || ''))); return letters(k) >= 2 ? k : w; };
+  let toks = strip(words(s.replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')));   // a note in brackets is no part of the product
   if (letters(toks) < 2) toks = words(s);
-  if (letters(toks) < 2) return '';
+  if (letters(toks) < 2) return { q: '', qty };
   let q = '';
   // lengths in code points, as the API counts them ("𝐀" is two UTF-16 units but one character: a 422)
   const len = (t) => Array.from(t).length;
   for (const w of toks) { const n = q ? q + ' ' + w : w; if (len(n) > QUERY_MAX) break; q = n; }
-  return len(q) >= 2 ? q : '';
+  return { q: len(q) >= 2 ? q : '', qty };
+}
+function searchQuery(name) { return searchParts(name).q; }
+// a barcode's last digits, as /v1/search sends them on twin rows ("7695")
+const BARCODE_HINT_RE = /^[0-9]{1,13}$/;
+// A product name the chain cut at 20 characters in the middle of a size ("גרביי אלגנט לגבר 40-", "תפוגן סטיק ציפס
+// 8*1."): the dangling number says nothing true (40-46? 1.5?), so the shown name ends where the cut began, as the
+// API marks its other cuts ("…"). Only a name of exactly that width: "קולה 1.5" or "מס. 4." elsewhere stay.
+const CUT_WIDTH = 20;
+const CUT_SIZE_TAIL_RE = /^(.*[\p{L}].*?)\s+\d+(?:[*xX×]\d+)?[-.]$/u;
+function tidyName(name) {
+  const s = str(name);
+  if (Array.from(s).length !== CUT_WIDTH) return name;
+  const m = CUT_SIZE_TAIL_RE.exec(s);
+  return m && m[1].replace(/[^\p{L}]/gu, '').length >= 2 ? m[1].replace(/[\s\-.,*]+$/, '') + '…' : name;
 }
 
+async function chainList() {
+  let chains = priceCache.chains.get('all');
+  if (!chains) {
+    const j = await upstream('/v1/chains');
+    if (!Array.isArray(j)) throw new UpstreamError('chains shape');
+    chains = j.filter(c => isPlainObj(c) && Number.isSafeInteger(c.id) && str(c.name_he))
+      .map(c => ({ id: c.id, name_he: clip(c.name_he, 60), store_count: intOr(c.store_count, 0) }));
+    priceCache.chains.set('all', chains);
+  }
+  return chains;
+}
+// The price API returns its best UPSTREAM_STORES stores only (coverage first). Two follow-up questions it can't
+// answer in that one call, asked only when they matter and never failing the basket:
+//  - an item none of those stores has may still be sold in range (a drugstore item, sold only by stores that lack
+//    most of the list): one more basket call with just those items says where, and at what price. Its lines feed
+//    found / perItem / the gap fill-in of each store, never the store list itself.
+//  - no store sells anything: is there no branch in range at all ("אין סניפים באזור הזה"), or no product found?
+//    An API that sends stores_in_range says so itself; for an older one the stores list is asked.
+const UPSTREAM_STORES = 20;
+// One list item asked in two units (pieces and a weight of the same "פלפל אדום") goes upstream as two items of one
+// query, and each store answers with two lines of the same product: shown as one line, its amounts summed (0.6 +
+// 1 kg), and the store's `missing` without repeats. The store's total already holds both.
+function joinSlotLines(s) {
+  if (!Array.isArray(s.lines)) return s;
+  const lines = [], at = new Map();
+  for (const ln of s.lines) {
+    if (!isPlainObj(ln)) { lines.push(ln); continue; }
+    const k = (typeof ln.query === 'string' && ln.query ? 'q:' + ln.query : 'b:') + '|' + ln.barcode;
+    const prev = at.get(k);
+    const q1 = prev ? parseFloat(prev.qty) : NaN, t1 = prev ? parseFloat(prev.line_total) : NaN;
+    const q2 = parseFloat(ln.qty), t2 = parseFloat(ln.line_total);
+    if (prev && !!prev.is_weighted === !!ln.is_weighted && [q1, q2, t1, t2].every(Number.isFinite)) {
+      Object.assign(prev, { qty: String(Math.round((q1 + q2) * 1000) / 1000), line_total: (t1 + t2).toFixed(2) });
+      if (!prev.promo_applied && ln.promo_applied) prev.promo_applied = ln.promo_applied;
+      continue;
+    }
+    const c = Object.assign({}, ln);
+    at.set(k, c); lines.push(c);
+  }
+  const missing = Array.isArray(s.missing) ? [...new Set(s.missing)] : s.missing;
+  return Object.assign({}, s, { lines, missing });
+}
+async function probeBasket(up, ub, pr, textless) {
+  const answered = new Set();
+  for (const s of up.stores) for (const ln of (Array.isArray(s.lines) ? s.lines : [])) {
+    if (!isPlainObj(ln)) continue;
+    answered.add(typeof ln.query === 'string' && ln.query ? 'q:' + ln.query : 'b:' + ln.barcode);
+  }
+  const keyOf = (x) => (x.q != null ? 'q:' + x.q : 'b:' + x.barcode);
+  const unfound = ub.items.filter(x => !answered.has(keyOf(x)) && !(textless && x.q != null));
+  if (up.stores.length >= UPSTREAM_STORES && unfound.length && unfound.length < ub.items.length) {
+    try {
+      const j = await upstream('/v1/basket', Object.assign({}, ub, { items: unfound }));
+      const want = new Set(unfound.map(keyOf));
+      if (isPlainObj(j) && Array.isArray(j.stores)) {
+        up.extra = j.stores.filter(s => isPlainObj(s) && isPlainObj(s.store)).map(joinSlotLines).map(s => ({
+          store: { chain_name: str(s.store.chain_name) },
+          lines: (Array.isArray(s.lines) ? s.lines : []).filter(ln => isPlainObj(ln) && want.has(typeof ln.query === 'string' && ln.query ? 'q:' + ln.query : 'b:' + ln.barcode)),
+        })).filter(s => s.lines.length);
+      }
+    } catch (e) { /* the first answer alone */ }
+  }
+  if (!Number.isSafeInteger(up.stores_in_range) && !up.stores.some(s => Number(s.available_count) > 0)) {
+    try {
+      const q = locParams(pr, true); q.set('limit', '1');
+      const j = await upstream('/v1/stores?' + q.toString());
+      if (Array.isArray(j) && !j.length) up.stores_in_range = 0;
+    } catch (e) { /* unknown: the sheet says no product was found */ }
+  }
+}
 async function handlePrices(req, res, url, p, body, user, phone) {
   if (!pricesReady()) return json(res, 503, { error: 'prices_unavailable' });
   try {
@@ -714,15 +941,7 @@ async function handlePrices(req, res, url, p, body, user, phone) {
       return json(res, 200, { cities });
     }
     if (p === '/api/prices/chains' && req.method === 'GET') {
-      let chains = priceCache.chains.get('all');
-      if (!chains) {
-        const j = await upstream('/v1/chains');
-        if (!Array.isArray(j)) throw new UpstreamError('chains shape');
-        chains = j.filter(c => isPlainObj(c) && Number.isSafeInteger(c.id) && str(c.name_he))
-          .map(c => ({ id: c.id, name_he: clip(c.name_he, 60), store_count: intOr(c.store_count, 0) }));
-        priceCache.chains.set('all', chains);
-      }
-      return json(res, 200, { chains });
+      return json(res, 200, { chains: await chainList() });
     }
     if (p === '/api/prices/search' && req.method === 'GET') {
       const listId = url.searchParams.get('list');
@@ -731,7 +950,8 @@ async function handlePrices(req, res, url, p, body, user, phone) {
         if (!L) return json(res, 404, { error: 'list not found' });
         if (!L.members.includes(phone)) return json(res, 403, { error: 'not a member' });
       }
-      const q = clip(url.searchParams.get('q'), 60);
+      // a token with no letter or digit ("–" from "חלב 3% – 1 ליטר", "•") matches no product name: drop it
+      const q = clip(noMarks(url.searchParams.get('q')).split(/\s+/).filter(t => /[\p{L}\p{N}]/u.test(t)).join(' '), 60);
       if (!q) return json(res, 200, { items: [] });
       const limit = Math.max(1, Math.min(30, parseInt(url.searchParams.get('limit'), 10) || 20));
       const pr = prefsOf(user);
@@ -742,11 +962,21 @@ async function handlePrices(req, res, url, p, body, user, phone) {
       if (!items) {
         const j = await upstream('/v1/search?' + key);
         if (!isPlainObj(j) || !Array.isArray(j.items)) throw new UpstreamError('search shape');
-        items = j.items.filter(x => isPlainObj(x) && validBarcode(x.barcode)).slice(0, limit).map(x => ({
-          barcode: x.barcode, name_he: clip(x.name_he, 120), manufacturer: clip(x.manufacturer, 80),
+        items = j.items.filter(x => isPlainObj(x) && validBarcode(x.barcode)).slice(0, limit).map(x => Object.assign({
+          barcode: x.barcode, name_he: tidyName(clip(x.name_he, 120)), manufacturer: clip(x.manufacturer, 80),
           unit_qty: x.unit_qty == null ? null : clip(x.unit_qty, 20), unit_type: x.unit_type == null ? null : clip(x.unit_type, 20),
           min_price: priceStr(x.min_price), max_price: priceStr(x.max_price), store_count: intOr(x.store_count, 0),
-        }));
+          // a chain's own code (int:…) is sold only in that chain: the picker says which
+          chain_id: Number.isSafeInteger(x.chain_id) ? x.chain_id : null,
+        // rows that read alike (same name, maker and size) carry the last digits of their barcode: the picker shows
+        // them so twins can be told apart; left out of the row otherwise (the shape older clients know)
+        }, typeof x.barcode_hint === 'string' && BARCODE_HINT_RE.test(x.barcode_hint) ? { barcode_hint: x.barcode_hint } : {}));
+        // the chain's name on a chain-only row (best effort: no names is no error)
+        if (items.some(x => x.chain_id != null)) {
+          let names = null;
+          try { names = new Map((await chainList()).map(c => [c.id, c.name_he])); } catch (e) { /* ids only */ }
+          if (names) items.forEach(x => { if (x.chain_id != null && names.has(x.chain_id)) x.chain_name = names.get(x.chain_id); });
+        }
         priceCache.search.set(key, items);
       }
       return json(res, 200, { items });
@@ -761,83 +991,168 @@ async function handlePrices(req, res, url, p, body, user, phone) {
       // one by its text ({q}: the API picks the matching product per store). Duplicates merge (qty summed).
       // linked: barcode items · matched: text items found in some store · unlinked: the rest (found nowhere,
       // no searchable words, or over the API's 200-item cap).
+      // qtyBy / qQty: barcode / query → its slots, one per unit the API is asked in (see add)
       const linked = [], textItems = [], qtyBy = new Map(), idsBy = new Map(), qQty = new Map(), qIds = new Map();
       const push = (m, k, id) => (m.get(k) || m.set(k, []).get(k)).push(id);
-      const atCap = () => qtyBy.size + qQty.size >= 200;                   // upstream's per-request cap
+      let slots = 0;
+      const atCap = () => slots >= 200;                                     // upstream's per-request cap
+      const units = L.items.some(c => c.items.length) ? await apiUnits() : false;
+      // the unit an item goes upstream in ('' : none, the API's own reading of the count)
+      const upUnit = (q, b) => {
+        if (!units) return '';
+        if (b.amount != null && b.amount > 0) return b.amount_unit;
+        // a count of a pack the query names ("שישיות מים" × 3): packs, whatever the product's pack size
+        return b.pieces || (q != null && namesPack(q)) ? 'unit' : '';
+      };
+      // Duplicates merge as the API merges them: in the same unit they sum their qty (and their asked amount); in
+      // different units ("פלפל אדום 3" pieces + "פלפל אדום 1 ק"ג") they stay two items of the same query, which
+      // the API prices each in its own unit (0.6 kg + 1 kg, never 4 kg). An item with no qty of its own is one
+      // more piece of a duplicate counted in pieces ("סטייקים" + "סטייקים 2" = 3 steaks).
+      const sumInto = (cur, b) => {
+        cur.qty = Math.min(99, cur.qty + b.qty);
+        if (cur.amount != null && b.amount != null && cur.amount_unit === b.amount_unit) cur.amount = Math.min(10000, cur.amount + b.amount);
+        else { delete cur.amount; delete cur.amount_unit; }
+        if (!(cur.pieces && b.pieces)) delete cur.pieces;
+        cur.bare = !!(cur.bare && b.bare);
+      };
+      const add = (m, k, b, q) => {
+        const byUnit = m.get(k) || m.set(k, new Map()).get(k);
+        let u = upUnit(q, b);
+        const pieces = byUnit.get('unit'), plain = byUnit.get('');
+        if (u === '' && b.bare && pieces && pieces.pieces) { u = 'unit'; b = Object.assign({}, b, { pieces: true }); }
+        else if (u === 'unit' && b.pieces && plain && plain.bare) { byUnit.delete(''); slots--; b = Object.assign({}, b, { qty: b.qty + plain.qty }); }
+        const cur = byUnit.get(u) || (atCap() && byUnit.values().next().value);   // at the cap: into the item's first slot
+        if (cur) { sumInto(cur, b); return; }
+        byUnit.set(u, Object.assign({}, b)); slots++;
+      };
+      const aisleOf = (c, name) => (c.key && validKey(c.key) ? c.key : classifyKey(name));
       for (const c of L.items) for (const it of c.items) {
         if (validBarcode(it.barcode)) {
           linked.push(it.id);
           if (!qtyBy.has(it.barcode) && atCap()) continue;
-          qtyBy.set(it.barcode, Math.min(99, (qtyBy.get(it.barcode) || 0) + basketQty(it.qty)));
+          add(qtyBy, it.barcode, Object.assign(basketQty(it.qty, it.name, aisleOf(c, it.name)), { bare: !str(it.qty).trim() }));
           push(idsBy, it.barcode, it.id);
         } else {
-          const q = searchQuery(it.name);
+          // the item's own qty, else one the name still holds (an item saved before the parser split it off:
+          // "חלב 3% – 1 ליטר", "פרגיות x2")
+          const sp = searchParts(it.name);
+          // a list title saved as an item ("רשימת קניות 4.12", "*ירקות*") is no product: never priced, nor listed
+          // under "מוצרים בלי התאמה" (nothing to link it to)
+          if (sp.header) continue;
+          const bq = basketQty(str(it.qty).trim() ? it.qty : sp.qty, it.name, aisleOf(c, it.name));
+          let q = sp.q;
+          // the carton size goes into the query ("ביצים L 12" finds the 12-pack), not into the qty
+          if (q && bq.size && !q.split(' ').includes(String(bq.size)) && Array.from(q).length + String(bq.size).length < QUERY_MAX) q += ' ' + bq.size;
+          // so does a pack word from the qty ("מים" × "2 שישיות" → "שישיות מים" × 2): the API then prices six-packs
+          // and a roll count ("נייר טואלט" × "32 גלילים" → "נייר טואלט 32 גלילים"): one pack of that size
+          if (q && bq.rolls && !/\d/.test(q) && Array.from(q).length + 12 < QUERY_MAX) q += ` ${bq.rolls} גלילים`;
+          if (q && bq.packWord && !PACK_WORD_RE.test(q) && Array.from(q).length + bq.packWord.length < QUERY_MAX) q = bq.packWord + ' ' + q;
           textItems.push({ it, q });
           if (!q || (!qQty.has(q) && atCap())) continue;
-          qQty.set(q, Math.min(99, (qQty.get(q) || 0) + basketQty(it.qty)));
+          add(qQty, q, Object.assign(bq, { bare: !str(it.qty).trim() && !sp.qty }), q);
           push(qIds, q, it.id);
         }
       }
       const perItem = Object.create(null);
       const unlinkedOf = (found) => textItems.filter(x => !(x.q && qIds.has(x.q) && found.has(x.q))).map(x => ({ itemId: x.it.id, name: x.it.name }));
       if (!qtyBy.size && !qQty.size) return json(res, 200, { stores: [], items_count: 0, linked, matched: [], unlinked: unlinkedOf(new Set()), perItem, prefs: pr });
-      const ub = { items: [...[...qtyBy].map(([barcode, q]) => ({ barcode, qty: fmtQty(q) })), ...[...qQty].map(([q, n]) => ({ q, qty: fmtQty(n) }))] };
+      const upItem = (head, b) => {
+        const u = upUnit(head.q, b);
+        return Object.assign(head, { qty: fmtQty(u === 'g' || u === 'ml' ? b.amount : b.qty) }, u ? { unit: u } : {});
+      };
+      const slotItems = (m, head) => [].concat(...[...m].map(([k, byUnit]) => [...byUnit.values()].map(b => upItem(head(k), b))));
+      const ub = { items: [...slotItems(qtyBy, barcode => ({ barcode })), ...slotItems(qQty, q => ({ q }))] };
       if (pr.lat != null && pr.lon != null) { ub.lat = pr.lat; ub.lon = pr.lon; } else ub.city = pr.city;
       Object.assign(ub, { radius_km: pr.radius_km, channels: pr.channels, club_chains: pr.club_chains });
       const key = JSON.stringify(ub);
       let up = priceCache.basket.get(key);
       if (!up) {
-        let j;
+        let j, textless = false;
         try { j = await upstream('/v1/basket', ub); } catch (e) {
           // An API older than free-text items rejects every {q} item, and with it the whole body (422): price the
           // linked items alone, the text items are then found nowhere (unlinked), instead of failing the basket.
           if (!(e instanceof UpstreamError) || e.message !== 'status 422' || !qQty.size) throw e;
+          textless = true;
           j = qtyBy.size ? await upstream('/v1/basket', Object.assign({}, ub, { items: ub.items.filter(x => x.barcode) })) : { stores: [], items_count: 0 };
         }
         if (!isPlainObj(j) || !Array.isArray(j.stores)) throw new UpstreamError('basket shape');
-        up = { stores: j.stores.filter(s => isPlainObj(s) && isPlainObj(s.store)), items_count: intOr(j.items_count, qtyBy.size + qQty.size) };
+        up = { stores: j.stores.filter(s => isPlainObj(s) && isPlainObj(s.store)).map(joinSlotLines), items_count: intOr(j.items_count, qtyBy.size + qQty.size), extra: [] };
+        // an API that says how many branches are in range (0: no branch at all, not "no product found")
+        if (Number.isSafeInteger(j.stores_in_range) && j.stores_in_range >= 0) up.stores_in_range = j.stores_in_range;
+        await probeBasket(up, ub, pr, textless);
         priceCache.basket.set(key, up);
       }
       // A line answers a text item when it carries its query (its barcode is then the product the store matched,
       // which may also be a linked item's product: the two are kept apart); otherwise a linked barcode.
       const lineIds = (ln) => (typeof ln.query === 'string' && ln.query ? qIds.get(ln.query) : idsBy.get(ln.barcode)) || null;
       const lineKey = (ln) => (typeof ln.query === 'string' && ln.query ? 'q:' + ln.query : 'b:' + ln.barcode);
-      // cheapest unit price per item over every store upstream returned (not only the top 10); text items are
-      // "matched" when any store has them
-      const best = new Map(), found = new Set();
-      for (const s of up.stores) for (const ln of (Array.isArray(s.lines) ? s.lines : [])) {
+      // cheapest unit price (perItem) and cheapest line total (the fill-in for a store that lacks the item) per
+      // item over every store upstream returned (not only the top 10); an item is "found" when any store has it
+      const best = new Map(), found = new Set(), foundKeys = new Set();
+      // (plus the probe's stores: the items none of the returned stores has, priced at the stores that do)
+      for (const s of up.stores.concat(up.extra || [])) for (const ln of (Array.isArray(s.lines) ? s.lines : [])) {
         if (!isPlainObj(ln) || !lineIds(ln)) continue;
         if (typeof ln.query === 'string' && ln.query) found.add(ln.query);
+        const k = lineKey(ln);
+        foundKeys.add(k);
         const price = priceStr(ln.unit_price), n = price == null ? NaN : parseFloat(price);
-        if (!Number.isFinite(n)) continue;
-        const k = lineKey(ln), cur = best.get(k);
-        if (!cur || n < cur.n) best.set(k, { n, ids: lineIds(ln), min_price: price, chain_name: str(s.store.chain_name) });
+        const lt = parseFloat(priceStr(ln.line_total));
+        const cur = best.get(k);
+        if (!cur) best.set(k, { n: Infinity, lt: Infinity, ids: lineIds(ln), min_price: null, chain_name: '' });
+        const b = best.get(k);
+        if (Number.isFinite(n) && n < b.n) Object.assign(b, { n, min_price: price, chain_name: str(s.store.chain_name) });
+        if (Number.isFinite(lt) && lt < b.lt) b.lt = lt;
       }
-      best.forEach(b => b.ids.forEach(id => { perItem[id] = { min_price: b.min_price, chain_name: b.chain_name }; }));
+      best.forEach(b => { if (b.min_price != null) b.ids.forEach(id => { perItem[id] = { min_price: b.min_price, chain_name: b.chain_name }; }); });
       const matched = textItems.filter(x => x.q && found.has(x.q) && qIds.has(x.q)).map(x => x.it.id);
       const unlinked = unlinkedOf(found);
-      // per store, which list items each line answers and which list items it is missing (upstream's own
-      // `missing` holds barcodes and queries); copies, the cached answer is shared between lists
-      const forClient = (s) => {
-        const missing = Array.isArray(s.missing) ? s.missing : [];
-        return Object.assign({}, s, {
-          lines: (Array.isArray(s.lines) ? s.lines : []).filter(isPlainObj).map(ln => Object.assign({}, ln, { item_ids: lineIds(ln) || [] })),
-          missing_items: [].concat(...missing.map(m => (typeof m === 'string' && (qIds.get(m) || idsBy.get(m))) || [])),
-        });
-      };
-      // a branch that has none of the linked items is not a basket option (it would show ₪0.00)
-      const offered = up.stores.filter(s => isPlainObj(s) && Number(s.available_count) > 0);
-      // Upstream orders by score (total + penalty × missing), so a branch missing items can rank above a complete
-      // basket that costs more than its partial total. Totals are only comparable between complete baskets:
-      // complete ones first by total, then partial ones by score; ties go to the nearer branch. Done before the
-      // top-10 cut, so a complete basket is never dropped in favour of a partial one.
-      const full = (s) => !(Array.isArray(s.missing) && s.missing.length);
+      // A store's real gaps: upstream's `missing` (barcodes and queries) without the items no store in range has
+      // (a pasted header, a product nobody sells here). Those can't tell the stores apart, and they would make
+      // every basket partial. They stay listed in `unlinked`.
+      const gapKey = (m) => (qQty.has(m) ? 'q:' + m : 'b:' + m);
+      const gaps = (s) => (Array.isArray(s.missing) ? s.missing : []).filter(m => typeof m === 'string' && foundKeys.has(gapKey(m)));
+      const findable = foundKeys.size;
       const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : Infinity; };
       const dist = (s) => num(s.store.distance_km);
-      offered.sort((a, b) => (full(b) - full(a))
-        || (full(a) ? num(a.total) - num(b.total) : num(a.score) - num(b.score))
+      // Ranking: what the whole list would cost. Coverage first (share of the findable items the store has):
+      // stores with ~all of them by their estimated full total (their total + the cheapest price elsewhere of each
+      // item they lack), the rest by coverage, then estimate. A drugstore with 5 of 30 items never heads the list
+      // because its partial total is low. Done before the top-10 cut.
+      const TIER = 0.9;
+      const rank = new Map();
+      for (const s of up.stores) {
+        if (!isPlainObj(s)) continue;
+        const g = gaps(s);
+        let est = num(s.total);
+        for (const m of g) { const b = best.get(gapKey(m)); est += b && Number.isFinite(b.lt) ? b.lt : 0; }
+        const cov = findable ? Math.max(0, findable - g.length) / findable : 0;
+        rank.set(s, { g, est, cov, tier: g.length && cov < TIER ? 1 : 0 });
+      }
+      const R = (s) => rank.get(s);
+      // per store, which list items each line answers and which list items it is missing; copies, the cached
+      // answer is shared between lists. `missing` is the real gaps, so an older app's partial flag agrees.
+      const forClient = (s) => {
+        const r = R(s);
+        return Object.assign({}, s, {
+          lines: (Array.isArray(s.lines) ? s.lines : []).filter(isPlainObj).map(ln => Object.assign({}, ln, { item_ids: lineIds(ln) || [] }, typeof ln.name_he === 'string' ? { name_he: tidyName(ln.name_he) } : {})),
+          missing: r.g,
+          missing_items: [].concat(...r.g.map(m => qIds.get(m) || idsBy.get(m) || [])),
+          complete: !r.g.length,
+          coverage: Math.round(r.cov * 1000) / 1000,
+          est_total: Number.isFinite(r.est) ? r.est.toFixed(2) : null,
+          filled_count: r.g.length,
+        });
+      };
+      // a branch that has none of the items is not a basket option (it would show ₪0.00)
+      const offered = up.stores.filter(s => isPlainObj(s) && Number(s.available_count) > 0);
+      offered.sort((a, b) => (R(a).tier - R(b).tier)
+        || (R(a).tier ? R(b).cov - R(a).cov : 0)
+        || R(a).est - R(b).est
+        || (R(b).g.length ? 0 : 1) - (R(a).g.length ? 0 : 1)
         || dist(a) - dist(b));
-      return json(res, 200, { stores: offered.slice(0, 10).map(forClient), items_count: up.items_count, linked, matched, unlinked, perItem, prefs: pr });
+      const out = { stores: offered.slice(0, 10).map(forClient), items_count: up.items_count, found_count: findable, linked, matched, unlinked, perItem, prefs: pr };
+      if (Number.isSafeInteger(up.stores_in_range)) out.stores_in_range = up.stores_in_range;
+      return json(res, 200, out);
     }
     return json(res, 404, { error: 'not found' });
   } catch (e) {

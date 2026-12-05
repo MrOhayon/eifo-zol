@@ -10,8 +10,11 @@ Layout (identical in all six phase-1 chains, ``data/samples`` 2026-11-29)::
 
 Rules applied here:
 
-* Identity (chain, store) comes from the file header only (:func:`read_header`). A
-  file whose header lacks either is rejected; the file name is never trusted for it.
+* Identity (chain, store) comes from the file header (:func:`read_header`). A file
+  whose header lacks either is rejected. The only exception is the ``store_code``
+  override of :func:`parse_prices_root`, which the pipeline passes when the file name
+  names a different store (Yayno Bitan / Carrefour, see
+  :func:`scraper.parsers.pipeline.file_store_code`).
 * ``barcode`` is :func:`product_key` (ItemType 1 -> ItemCode, ItemType 0 ->
   ``int:<chain>:<ItemCode>``). Rows with an ItemType other than 0/1 are skipped.
 * ``price`` is ``ItemPrice`` as Decimal, rounded to 2 decimals (Victory and Mahsani
@@ -51,6 +54,7 @@ from scraper.parsers.common import (
     FileHeader,
     FileKind,
     PriceRec,
+    effective_item_type,
     first_value,
     iter_named,
     load_xml,
@@ -152,6 +156,9 @@ def parse_item(item: etree._Element, *, chain_code: str, store_code: str) -> Pri
         raise ItemSkipped(SKIP_BAD_ITEM_TYPE, item_code) from exc
     if item_type is None:  # product_key already rejects it; keeps the type narrow
         raise ItemSkipped(SKIP_BAD_ITEM_TYPE, item_code)
+    # A chain-own code published as ItemType 1 is stored as an internal item (its key
+    # is already "int:..."), so the loader sets chain_id like for any ItemType 0.
+    item_type = effective_item_type(item_type, item_code)
 
     raw_price = first_value(f, "ItemPrice")
     if raw_price is None:
@@ -214,7 +221,8 @@ class PricesFile:
     chain_code: str
     """``header.chain_code`` (never ``None`` here)."""
     store_code: str
-    """``header.store_code`` (never ``None`` here)."""
+    """The store the records belong to: ``header.store_code``, or the ``store_code``
+    override passed to :func:`parse_prices_root` (never ``None`` here)."""
     file_name: str | None
     """Base file name when known (for ``ingested_files``)."""
     kind: FileKind | None
@@ -240,15 +248,24 @@ def _is_newer(candidate: PriceRec, current: PriceRec) -> bool:
     return candidate.price_updated_at >= current.price_updated_at
 
 
-def parse_prices_root(root: etree._Element, *, file_name: str | None = None) -> PricesFile:
-    """Parse an already loaded Price / PriceFull document (see :func:`parse_prices`)."""
+def parse_prices_root(
+    root: etree._Element, *, file_name: str | None = None, store_code: str | None = None
+) -> PricesFile:
+    """Parse an already loaded Price / PriceFull document (see :func:`parse_prices`).
+
+    ``store_code`` overrides the header's ``StoreID`` for every record (the pipeline
+    passes the file name's store code when the two disagree, see
+    :func:`scraper.parsers.pipeline.file_store_code`).
+    """
     header = read_header(root)
-    if header.chain_code is None or header.store_code is None:
+    if header.chain_code is None or (header.store_code is None and store_code is None):
         raise ValueError(
             f"price file header lacks ChainID/StoreID (chain={header.chain_code!r}, "
             f"store={header.store_code!r})"
         )
-    chain_code, store_code = header.chain_code, header.store_code
+    chain_code = header.chain_code
+    store_code = store_code or header.store_code
+    assert store_code is not None
 
     kept: dict[str, PriceRec] = {}
     order: dict[str, int] = {}
@@ -294,7 +311,9 @@ def parse_prices_root(root: etree._Element, *, file_name: str | None = None) -> 
     )
 
 
-def parse_prices(source: str | Path | bytes, *, file_name: str | None = None) -> PricesFile:
+def parse_prices(
+    source: str | Path | bytes, *, file_name: str | None = None, store_code: str | None = None
+) -> PricesFile:
     """Parse a Price or PriceFull file (path or bytes, plain or gzip/zip).
 
     ``file_name`` defaults to the path's name and only feeds ``kind`` / ``file_ts``.
@@ -304,4 +323,4 @@ def parse_prices(source: str | Path | bytes, *, file_name: str | None = None) ->
     """
     if file_name is None and isinstance(source, (str, Path)):
         file_name = Path(source).name
-    return parse_prices_root(load_xml(source), file_name=file_name)
+    return parse_prices_root(load_xml(source), file_name=file_name, store_code=store_code)

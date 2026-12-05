@@ -13,9 +13,12 @@ Promotion semantics (docs/contracts.md section 5, docs/data-notes.md section 5.2
   :func:`bundle_price` recovers the exact 10.00 when the description says "3 ב-10".
 * ``min_qty`` NULL, or below 0.1 (the 0.01 "any quantity" sentinel used on weighted
   items), means the promo price applies to any quantity, unit by unit.
-* Otherwise the promo applies in whole multiples of ``min_qty`` (kg for weighted items);
-  the remainder is charged at list price. ``max_qty`` caps the quantity bought at the
-  promo price.
+* Otherwise the promo applies in whole multiples of ``min_qty``; the remainder is charged
+  at list price. ``max_qty`` caps the quantity bought at the promo price.
+* A weighed product (price per kg, ``weighted``) is not sold in bundles: once ``qty``
+  reaches ``min_qty`` kg the promo's per-kg price applies to the whole weight up to
+  ``max_qty``, the rest at list price ("2 ק"ג ב-110" bought as 2 kg costs 110.00; 1.5 kg
+  of a "5.90 לק"ג עד 3.4 ק"ג" avocado costs 8.85).
 * A single-unit promo (effective ``min_qty`` 1) without a ``discounted_price`` but with a
   plain percent ``discount_rate`` (0 < rate < 100) costs ``list_price * (1 - rate / 100)``
   per unit. With ``min_qty`` > 1 a missing price means "no total price" (1+1 on the
@@ -227,7 +230,7 @@ def bundle_price(promo: PromoTerms, list_price: Decimal) -> Decimal | None:
 
 
 def promo_line_total(
-    promo: PromoTerms, list_price: Decimal, qty: Decimal
+    promo: PromoTerms, list_price: Decimal, qty: Decimal, *, weighted: bool = False
 ) -> Decimal | None:
     """Unrounded cost of ``qty`` units when ``promo`` is used, or None if it does not
     apply (``qty`` below ``min_qty``, ``max_qty`` below one bundle, no usable price).
@@ -242,8 +245,13 @@ def promo_line_total(
     unit = promo_unit_price(promo, list_price)
     if unit is None:
         return None
-    if promo.any_quantity:
-        if eligible <= ZERO:
+    if promo.any_quantity or weighted:
+        # A weighed promo with a real minimum (1.5 kg) needs that weight; the "any
+        # quantity" sentinel (MinQty 0.01) applies to 0.5 kg of avocado too.
+        below_min = (
+            weighted and not promo.any_quantity and qty < promo.effective_min_qty
+        )
+        if eligible <= ZERO or below_min:
             return None
         return eligible * unit + (qty - eligible) * list_price
     size = promo.effective_min_qty
@@ -268,18 +276,19 @@ def effective_line(
     *,
     club_allowed: bool,
     at: datetime | None = None,
+    weighted: bool = False,
 ) -> LineResult:
     """Cheapest of ``list_price * qty`` and every valid promotion for ``qty``.
 
     ``promos`` may contain invalid, expired or club promos: they are filtered here.
-    ``at`` defaults to now (UTC).
+    ``at`` defaults to now (UTC). ``weighted``: ``qty`` is kg of a weighed product.
     """
     when = at if at is not None else datetime.now(UTC)
     best_total = money(list_price * qty)
     best_key: tuple[int, int] | None = None
     best_promo: PromoTerms | None = None
     for promo in valid_promos(promos, at=when, club_allowed=club_allowed):
-        raw = promo_line_total(promo, list_price, qty)
+        raw = promo_line_total(promo, list_price, qty, weighted=weighted)
         if raw is None:
             continue
         total = money(raw)

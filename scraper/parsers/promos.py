@@ -126,7 +126,7 @@ import hashlib
 import re
 from collections import Counter
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 from enum import StrEnum
@@ -912,17 +912,22 @@ def parse_promos_root(
     list_prices: Mapping[str, Decimal] | None = None,
     file_name: str | None = None,
     adapter: ChainAdapter | None = None,
+    store_code: str | None = None,
 ) -> PromosFile:
     """Parse an already loaded Promo / PromoFull root element.
 
     ``list_prices`` maps barcodes (:func:`~scraper.parsers.common.product_key`) to the
     same store's current ``ItemPrice``; see the module docstring for its effect.
-    ``adapter`` overrides the lookup by the header's chain code. Raises ``ValueError``
-    when the header has no chain or store code.
+    ``adapter`` overrides the lookup by the header's chain code. ``store_code``
+    overrides the header's ``StoreID`` (records and :attr:`PromosFile.header`; see
+    :func:`scraper.parsers.pipeline.file_store_code`). Raises ``ValueError`` when the
+    header has no chain or store code.
     """
     header = read_header(root)
     if header.chain_code is None:
         raise ValueError("promo file has no ChainID in its header")
+    if store_code is not None and store_code != header.store_code:
+        header = replace(header, store_code=store_code)
     if header.store_code is None:
         raise ValueError("promo file has no StoreID in its header")
     chosen = adapter or get_adapter(header.chain_code)
@@ -1020,6 +1025,7 @@ def parse_promos(
     list_prices: Mapping[str, Decimal] | None = None,
     file_name: str | None = None,
     adapter: ChainAdapter | None = None,
+    store_code: str | None = None,
 ) -> PromosFile:
     """Parse a Promo / PromoFull file (path or bytes, plain or gzip/zip).
 
@@ -1028,4 +1034,6 @@ def parse_promos(
     if file_name is None and isinstance(source, (str, Path)):
         file_name = Path(source).name
     root = load_xml(source)
-    return parse_promos_root(root, list_prices=list_prices, file_name=file_name, adapter=adapter)
+    return parse_promos_root(
+        root, list_prices=list_prices, file_name=file_name, adapter=adapter, store_code=store_code
+    )

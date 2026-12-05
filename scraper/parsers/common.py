@@ -62,8 +62,10 @@ __all__ = [
     "clean_text",
     "decode_xml_bytes",
     "detect_file_kind",
+    "effective_item_type",
     "find_path",
     "first_value",
+    "is_chain_plu",
     "iter_named",
     "load_xml",
     "local_name",
@@ -378,8 +380,9 @@ def normalize_chain_code(value: str | int | None) -> str | None:
 class FileHeader:
     """Identity block at the top of Price / PriceFull / Promo / PromoFull files.
 
-    The header is authoritative for chain and store identity; prefer it over
-    :func:`parse_file_name`.
+    The header is authoritative for the chain identity. For the store, the pipeline
+    prefers the file name's code when the two disagree (Yayno Bitan / Carrefour PriceFull
+    headers carry an old store code; see :func:`scraper.parsers.pipeline.file_store_code`).
     """
 
     chain_code: str | None
@@ -576,6 +579,26 @@ def parse_file_name(name: str) -> FileNameInfo:
     )
 
 
+_CHAIN_PLU_RE = re.compile(r"7290000000\d{3}")
+"""The ``7290000000000``-``7290000000999`` block: chains publish their own produce and
+service codes here as ItemType 1, and they collide across chains (Shufersal
+7290000000138 is white cabbage, Rami Levy's is sweet potato; Shufersal 7290000000091 is
+red pepper, Rami Levy's is its delivery fee, Yohananof's a toy drone)."""
+
+
+def is_chain_plu(item_code: str | int | None) -> bool:
+    """True for an ItemCode in the chain-own block :data:`_CHAIN_PLU_RE`."""
+    if item_code is None:
+        return False
+    return _CHAIN_PLU_RE.fullmatch(str(item_code).strip().replace(" ", "")) is not None
+
+
+def effective_item_type(item_type: int, item_code: str | int | None) -> int:
+    """The ItemType a record is stored under: ``0`` for a :func:`is_chain_plu` code
+    published as ItemType 1 (it is one chain's code, not a cross-chain barcode)."""
+    return 0 if item_type == 1 and is_chain_plu(item_code) else item_type
+
+
 def product_key(item_type: str | int | None, item_code: str | int | None, chain_code: str) -> str:
     """Product primary key (``products.barcode``) per contracts §2.
 
@@ -583,6 +606,11 @@ def product_key(item_type: str | int | None, item_code: str | int | None, chain_
     * ItemType ``0`` -> ``"int:<chain_code>:<ItemCode>"`` (chain-internal code,
       compared only within that chain), even when the code looks like a
       13-digit barcode (Shufersal publishes some as ItemType 0).
+    * ItemType ``1`` in the chain-own block ``7290000000000``-``7290000000999``
+      (:func:`is_chain_plu`) -> ``"int:<chain_code>:<ItemCode>"`` too: the chains reuse
+      these codes for different products (Shufersal's white cabbage is Rami Levy's
+      sweet potato), so they are never a cross-chain key. A scanned code of the block
+      still resolves: search looks a numeric query up as every chain's internal key.
 
     The ItemCode is stripped of whitespace; leading zeros are kept. Raises
     ``ValueError`` for an empty ItemCode, an ItemType other than 0/1 (Shufersal
@@ -597,7 +625,7 @@ def product_key(item_type: str | int | None, item_code: str | int | None, chain_
     kind = to_int(item_type) if not isinstance(item_type, int) else item_type
     if isinstance(item_type, bool) or kind not in (0, 1):
         raise ValueError(f"unsupported ItemType {item_type!r} for ItemCode {code!r}")
-    if kind == 1:
+    if kind == 1 and not is_chain_plu(code):
         return code
     chain = normalize_chain_code(chain_code)
     if chain is None:

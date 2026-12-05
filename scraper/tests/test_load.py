@@ -556,10 +556,14 @@ def test_unknown_store_gets_minimal_row_and_products_merge(conn: psycopg.Connect
         observed_at=ts + timedelta(hours=1),
     )
     conn.commit()
-    assert later.products_written == 1
+    # 7290000000002 keeps its name; the other spelling's new word goes to alt_names.
+    assert later.products_written == 2
     names = dict(conn.execute("SELECT barcode, name_he FROM products").fetchall())
     conn.commit()
     assert names["7290000000002"] == "במבה 80 גרם"
+    assert (
+        scalar(conn, "SELECT alt_names FROM products WHERE barcode = '7290000000002'") == "במבה אסם"
+    )
     assert names[f"int:{RAMI}:123"] == "עגבניות"
     assert names["7290000000003"] == "ביסלי גריל"
 
@@ -1049,3 +1053,293 @@ def test_worker_requeues_batch_when_connection_drops_mid_batch(
     conn.commit()
     assert statuses == {names[0]: "done", names[1]: "done"}
     assert scalar(conn, "SELECT count(*) FROM prices") > 0
+
+
+# --------------------------------------------------------------------------------------
+# Store identity from the file name (Yayno Bitan / Carrefour)
+# --------------------------------------------------------------------------------------
+
+
+def set_header(root: etree._Element, name: str, value: str) -> None:
+    for child in root:
+        if isinstance(child.tag, str) and local_name(child) == name.lower():
+            child.text = value
+            return
+    raise KeyError(name)
+
+
+def test_price_and_promo_files_load_under_the_file_name_store(
+    conn: psycopg.Connection, tmp_path: Path
+) -> None:
+    """Carrefour publishes PriceFull files for store 426 whose header says StoreID 232
+    (the Stores file lists 426 as "... (2320)"); the rows belong to store 426."""
+    yayno = "YaynotBitanAndCarrefour"
+    assert process_file(fixture_file(yayno, "Stores"), conn=conn).status == "done"
+    stores_before = scalar(conn, "SELECT count(*) FROM stores")
+
+    price = rewrite(
+        fixture_file(yayno, "PriceFull"),
+        tmp_path,
+        "PriceFull7290055700007-001-426-20261129-130547.gz",
+        lambda root: set_header(root, "StoreID", "232"),
+    )
+    res = process_file(price, conn=conn)
+    assert res.status == "done", res.reason
+    assert res.store_code == "426"
+    assert res.counts["store_created"] is False
+    assert scalar(conn, "SELECT count(*) FROM stores") == stores_before
+    on_426 = """
+        SELECT count(*) FROM prices p JOIN stores s ON s.id = p.store_id
+        WHERE s.store_code = %s
+    """
+    assert scalar(conn, on_426, ("426",)) == res.counts["records"]
+    assert scalar(conn, "SELECT count(*) FROM stores WHERE store_code = '232'") == 0
+    assert (
+        scalar(
+            conn,
+            "SELECT store_code FROM ingested_files WHERE file_name = %s",
+            (canonical_file_name(price.name),),
+        )
+        == "426"
+    )
+
+    promo = rewrite(
+        fixture_file(yayno, "PromoFull"),
+        tmp_path,
+        "PromoFull7290055700007-001-426-20261129-130715.gz",
+        lambda root: set_header(root, "StoreID", "232"),
+    )
+    res_promo = process_file(promo, conn=conn)
+    assert res_promo.status == "done", res_promo.reason
+    assert res_promo.store_code == "426"
+    assert res_promo.counts["promotions_written"] > 0
+    assert (
+        scalar(
+            conn,
+            "SELECT count(DISTINCT s.store_code) FROM promotions p"
+            " JOIN stores s ON s.id = p.store_id",
+        )
+        == 1
+    )
+    assert scalar(conn, "SELECT count(*) FROM stores") == stores_before
+
+
+# --------------------------------------------------------------------------------------
+# Product rows improve across chains (scraper.parsers.product_merge)
+# --------------------------------------------------------------------------------------
+
+
+def test_cut_name_takes_a_fuller_spelling_and_a_reload_writes_nothing(
+    conn: psycopg.Connection,
+) -> None:
+    loader = Loader(conn)
+    ts = datetime(2026, 11, 29, 9, 0, tzinfo=ISRAEL_TZ)
+    cut = "דוריטוס בטעם חמוץ חר"
+    assert len(cut) == 20
+    loader.load_prices(
+        RAMI,
+        "001",
+        [
+            price_rec("7290100850916", "3.90", name=cut),
+            price_rec("555", "9.90", item_type=0, name="עגבניות שרי מגש 25 ג"),
+        ],
+        observed_at=ts,
+        slug="RAMI_LEVY",
+    )
+    conn.commit()
+    full = "דוריטוס חמוץ חריף 70 גרם"
+    later = [
+        price_rec("7290100850916", "3.90", name=full),
+        price_rec("555", "9.90", item_type=0, name="עגבניות שרי מגש 250 גרם ארוז"),
+    ]
+    res = loader.load_prices(RAMI, "001", later, observed_at=ts + timedelta(hours=1))
+    conn.commit()
+    names = dict(conn.execute("SELECT barcode, name_he FROM products").fetchall())
+    conn.commit()
+    assert names["7290100850916"] == full
+    # An internal code keeps its first name: stores of one chain may reuse a code.
+    assert names[f"int:{RAMI}:555"] == "עגבניות שרי מגש 25 ג"
+    assert res.products_written == 1
+
+    # The cut spelling arriving again does not undo it, and nothing is rewritten.
+    again = loader.load_prices(
+        RAMI,
+        "001",
+        [price_rec("7290100850916", "3.90", name=cut)],
+        observed_at=ts + timedelta(hours=2),
+    )
+    conn.commit()
+    assert again.products_written == 0
+    assert scalar(conn, "SELECT name_he FROM products WHERE barcode = '7290100850916'") == full
+
+
+def test_pack_size_that_contradicts_the_name_is_corrected(conn: psycopg.Connection) -> None:
+    """Rami Levy publishes "סוכר חום שקית 1 ק"ג" as 1 ליטר (price_rec's unit)."""
+    loader = Loader(conn)
+    ts = datetime(2026, 11, 29, 9, 0, tzinfo=ISRAEL_TZ)
+    loader.load_prices(
+        RAMI,
+        "001",
+        [price_rec("7290019603221", "14.90", name='סוכר חום שקית 1 ק"ג')],
+        observed_at=ts,
+        slug="RAMI_LEVY",
+    )
+    conn.commit()
+    row = conn.execute(
+        "SELECT unit_qty, unit_type FROM products WHERE barcode = '7290019603221'"
+    ).fetchone()
+    conn.commit()
+    assert row == (Decimal("1"), "קילוגרם")
+    again = loader.load_prices(
+        RAMI,
+        "001",
+        [price_rec("7290019603221", "14.90", name='סוכר חום שקית 1 ק"ג')],
+        observed_at=ts + timedelta(hours=1),
+    )
+    conn.commit()
+    assert again.products_written == 0
+
+
+def test_fix_store_codes_tool_clears_rows_loaded_under_the_header_code(
+    conn: psycopg.Connection,
+) -> None:
+    from scraper.parsers.load import finish_file, start_file
+    from scraper.tools import fix_store_codes
+
+    yayno = "7290055700007"
+    loader = Loader(conn)
+    ts = datetime(2026, 11, 29, 9, 0, tzinfo=ISRAEL_TZ)
+    # The former behaviour: file 426 loaded under its header code 232 (a minimal row).
+    loader.load_prices(
+        yayno,
+        "232",
+        [price_rec("7290000000002", "4.50", store="232", chain=yayno)],
+        observed_at=ts,
+        slug="YAYNO_BITAN_AND_CARREFOUR",
+    )
+    name = "PriceFull7290055700007-001-426-20261129-090000.xml"
+    start_file(
+        conn,
+        name,
+        chain_slug="YAYNO_BITAN_AND_CARREFOUR",
+        kind="pricefull",
+        store_code="426",
+        file_ts=ts,
+        sha256="x" * 64,
+    )
+    finish_file(conn, name, status="done", store_code="232")
+    conn.commit()
+
+    assert fix_store_codes.main([]) == 0  # dry run writes nothing
+    assert scalar(conn, "SELECT count(*) FROM stores WHERE store_code = '232'") == 1
+    assert fix_store_codes.main(["--apply"]) == 0
+    assert scalar(conn, "SELECT count(*) FROM stores WHERE store_code = '232'") == 0
+    assert scalar(conn, "SELECT count(*) FROM prices") == 0
+    row = conn.execute(
+        "SELECT store_code, sha256 FROM ingested_files WHERE file_name = %s", (name,)
+    ).fetchone()
+    conn.commit()
+    assert row == ("426", None)
+    assert fix_store_codes.find_mismatches(conn) == []
+    conn.commit()
+
+
+def test_other_chains_spellings_land_in_alt_names_and_settle(conn: psycopg.Connection) -> None:
+    shufersal = "7290027600007"
+    loader = Loader(conn)
+    ts = datetime(2026, 11, 29, 9, 0, tzinfo=ISRAEL_TZ)
+    loader.load_prices(
+        RAMI,
+        "001",
+        [price_rec("8712400802499", "59.90", name="תרכובת מזון לתינוקות")],
+        observed_at=ts,
+        slug="RAMI_LEVY",
+    )
+    conn.commit()
+    loader.load_prices(
+        shufersal,
+        "001",
+        [price_rec("8712400802499", "62.90", name="תנובה נוטרילון שלב 1 800 גרם", chain=shufersal)],
+        observed_at=ts,
+        slug="SHUFERSAL",
+    )
+    conn.commit()
+    row = conn.execute(
+        "SELECT name_he, alt_names FROM products WHERE barcode = '8712400802499'"
+    ).fetchone()
+    conn.commit()
+    assert row == ("תרכובת מזון לתינוקות", "תנובה נוטרילון שלב 1 800 גרם")
+    again = loader.load_prices(
+        shufersal,
+        "001",
+        [price_rec("8712400802499", "62.90", name="תנובה נוטרילון שלב 1 800 גרם", chain=shufersal)],
+        observed_at=ts + timedelta(hours=1),
+    )
+    conn.commit()
+    assert again.products_written == 0
+
+
+def test_rekey_chain_plu_tool_splits_a_shared_code_per_chain(conn: psycopg.Connection) -> None:
+    from scraper.parsers.common import product_key
+    from scraper.tools import rekey_chain_plu
+
+    shufersal = "7290027600007"
+    loader = Loader(conn)
+    ts = datetime(2026, 11, 29, 9, 0, tzinfo=ISRAEL_TZ)
+    # Rows loaded before product_key knew the block: one shared row for two products.
+    loader.load_prices(
+        RAMI,
+        "001",
+        [price_rec("7290000000138", "4.90", name="בטטה")],
+        observed_at=ts,
+        slug="RAMI_LEVY",
+    )
+    conn.commit()
+    loader.load_prices(
+        shufersal,
+        "001",
+        [price_rec("7290000000138", "2.90", name="כרוב לבן", chain=shufersal)],
+        observed_at=ts,
+        slug="SHUFERSAL",
+    )
+    conn.commit()
+    refresh_views(conn)
+    loader.load_promos(RAMI, "001", [promo_rec("P1", ("7290000000138",))], full=True)
+    conn.commit()
+    assert scalar(conn, "SELECT name_he FROM products WHERE barcode = '7290000000138'") == "בטטה"
+
+    assert rekey_chain_plu.main([]) == 0  # dry run writes nothing
+    assert scalar(conn, "SELECT count(*) FROM prices WHERE barcode = '7290000000138'") == 2
+    assert rekey_chain_plu.main(["--apply"]) == 0
+    rami_key = product_key(1, "7290000000138", RAMI)
+    shufersal_key = product_key(1, "7290000000138", shufersal)
+    assert scalar(conn, "SELECT count(*) FROM products WHERE barcode = '7290000000138'") == 0
+    prices = dict(conn.execute("SELECT barcode, price FROM current_prices").fetchall())
+    conn.commit()
+    assert prices == {rami_key: Decimal("4.90"), shufersal_key: Decimal("2.90")}
+    assert scalar(conn, "SELECT barcode FROM promotion_items") == rami_key
+    # Placeholders: the chain's next file fills them whole.
+    assert (
+        scalar(conn, "SELECT count(*) FROM products WHERE name_he IS NULL AND item_type = 0") == 2
+    )
+    newer = PriceRec(
+        **{
+            **{
+                f: getattr(price_rec("7290000000138", "2.90", chain=shufersal), f)
+                for f in PriceRec.__dataclass_fields__
+            },
+            "barcode": shufersal_key,
+            "item_type": 0,
+            "name": "כרוב לבן",
+            "is_weighted": True,
+        }
+    )
+    loader.load_prices(shufersal, "001", [newer], observed_at=ts + timedelta(hours=1))
+    conn.commit()
+    row = conn.execute(
+        "SELECT name_he, is_weighted, chain_id IS NOT NULL FROM products WHERE barcode = %s",
+        (shufersal_key,),
+    ).fetchone()
+    conn.commit()
+    assert row == ("כרוב לבן", True, True)
+    assert rekey_chain_plu.main(["--apply"]) == 0  # nothing left to move

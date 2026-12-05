@@ -19,9 +19,13 @@ Table rules (docs/contracts.md sections 2-3, docs/data-notes.md):
   physical stores get the city centroid as ``geom`` with ``geom_source='city'``. Online
   stores get no geom (their Address is a website). A row whose ``geom_source`` is
   ``'address'`` (a future geocoder) keeps its geom. A price/promo file for a store code
-  the Stores file has not (yet) listed creates a minimal row.
-* ``products``: upsert by ``barcode`` from the price file's records; see
-  :data:`_PRODUCT_MERGE` for the "best name" rule. Unchanged rows are not rewritten.
+  the Stores file has not (yet) listed creates a minimal row (the store code comes from
+  the file name when the header disagrees, see
+  :func:`scraper.parsers.pipeline.file_store_code`).
+* ``products``: upsert by ``barcode`` from the price file's records; the stored row
+  improves with every file by the rules of :mod:`scraper.parsers.product_merge` (a
+  name cut at 20 characters takes a fuller spelling, a pack size that contradicts the
+  name is corrected). Unchanged rows are not rewritten.
 * ``prices``: COPY into a temp table, then one INSERT that adds a row only when the price
   differs from that store+barcode's latest row (locked decision "insert only on
   change"). ``observed_at`` is the file time, and a file older than the latest row is
@@ -49,7 +53,7 @@ import logging
 import os
 import re
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import astuple, dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal
 
@@ -64,6 +68,7 @@ from scraper.parsers.common import (
     normalize_chain_code,
     normalize_code,
 )
+from scraper.parsers.product_merge import ProductRow, merge_product
 from scraper.parsers.stores import CityResolver
 
 __all__ = [
@@ -197,64 +202,67 @@ class PromoLoadResult:
 # SQL
 # --------------------------------------------------------------------------------------
 
-# "Best name" rule for products, applied column by column: the first real value is
-# kept, so a product does not flap every hour between the spellings of different chains
-# (global barcodes) or of different stores of one chain (Mahsani 001 and 097 publish 191
-# internal codes with different names or units). A stored name is replaced only when it
-# is a placeholder (NULL, shorter than 3 characters, or without any letter); empty
-# manufacturer / unit fields are filled from later files.
-_WEAK_NAME = "(p.name_he IS NULL OR char_length(p.name_he) < 3 OR p.name_he !~ '[[:alpha:]]')"
-_PRODUCT_MERGE = f"""
-    SELECT
-        s.barcode,
-        COALESCE(p.item_type, s.item_type) AS item_type,
-        COALESCE(p.chain_id, s.chain_id) AS chain_id,
-        CASE
-            WHEN s.name_he IS NULL THEN p.name_he
-            WHEN {_WEAK_NAME} AND s.name_he ~ '[[:alpha:]]' THEN s.name_he
-            ELSE COALESCE(p.name_he, s.name_he)
-        END AS name_he,
-        COALESCE(p.manufacturer, s.manufacturer) AS manufacturer,
-        CASE WHEN p.barcode IS NULL THEN s.unit_qty
-             WHEN p.unit_qty IS NULL AND s.unit_qty IS NOT NULL THEN s.unit_qty
-             ELSE p.unit_qty END AS unit_qty,
-        CASE WHEN p.barcode IS NULL THEN s.unit_type
-             WHEN p.unit_qty IS NULL AND s.unit_qty IS NOT NULL THEN s.unit_type
-             ELSE COALESCE(p.unit_type, s.unit_type) END AS unit_type,
-        COALESCE(p.is_weighted, s.is_weighted) AS is_weighted,
-        p.barcode AS old_barcode,
-        p.item_type AS old_item_type,
-        p.chain_id AS old_chain_id,
-        p.name_he AS old_name_he,
-        p.manufacturer AS old_manufacturer,
-        p.unit_qty AS old_unit_qty,
-        p.unit_type AS old_unit_type,
-        p.is_weighted AS old_is_weighted
-    FROM stage_items s
-    LEFT JOIN products p ON p.barcode = s.barcode
+# "Best row" rule for products: :func:`scraper.parsers.product_merge.merge_product`
+# decides, per incoming record, whether the name, manufacturer or pack size improves on
+# the stored row (a name cut at 20 characters takes a fuller spelling that keeps its
+# words; a pack size that contradicts the name takes the one the name states). Every
+# rule only moves towards a better value, so the chains do not flap a row every hour.
+# The merge runs in Python against a snapshot of the stored rows; the UPDATE applies a
+# change only while the row still equals that snapshot, so a concurrent loader that
+# improved the row first is never overwritten (the next file re-evaluates it), and a
+# barcode inserted concurrently is left to its first writer.
+_PRODUCT_COLUMNS = (
+    "item_type",
+    "chain_id",
+    "name_he",
+    "manufacturer",
+    "unit_qty",
+    "unit_type",
+    "is_weighted",
+    "alt_names",
+)
+
+_STAGE_PRODUCTS = """
+    CREATE TEMP TABLE stage_products ON COMMIT DROP AS
+    SELECT p.barcode, p.item_type, p.chain_id, p.name_he, p.manufacturer, p.unit_qty,
+           p.unit_type, p.is_weighted, p.alt_names, true AS is_new,
+           p.item_type AS old_item_type, p.chain_id AS old_chain_id,
+           p.name_he AS old_name_he, p.manufacturer AS old_manufacturer,
+           p.unit_qty AS old_unit_qty, p.unit_type AS old_unit_type,
+           p.is_weighted AS old_is_weighted, p.alt_names AS old_alt_names
+    FROM products p
+    WITH NO DATA
 """
 
-_UPSERT_PRODUCTS = f"""
-    INSERT INTO products AS p (barcode, item_type, chain_id, name_he, manufacturer,
-                               unit_qty, unit_type, is_weighted, updated_at)
-    SELECT m.barcode, m.item_type, m.chain_id, m.name_he, m.manufacturer,
-           m.unit_qty, m.unit_type, m.is_weighted, now()
-    FROM ({_PRODUCT_MERGE}) m
-    WHERE m.old_barcode IS NULL
-       OR (m.item_type, m.chain_id, m.name_he, m.manufacturer, m.unit_qty, m.unit_type,
-           m.is_weighted)
-          IS DISTINCT FROM
-          (m.old_item_type, m.old_chain_id, m.old_name_he, m.old_manufacturer,
-           m.old_unit_qty, m.old_unit_type, m.old_is_weighted)
-    ON CONFLICT (barcode) DO UPDATE SET
-        item_type = EXCLUDED.item_type,
-        chain_id = EXCLUDED.chain_id,
-        name_he = EXCLUDED.name_he,
-        manufacturer = EXCLUDED.manufacturer,
-        unit_qty = EXCLUDED.unit_qty,
-        unit_type = EXCLUDED.unit_type,
-        is_weighted = EXCLUDED.is_weighted,
-        updated_at = EXCLUDED.updated_at
+_INSERT_NEW_PRODUCTS = """
+    INSERT INTO products (barcode, item_type, chain_id, name_he, manufacturer, unit_qty,
+                          unit_type, is_weighted, alt_names, updated_at)
+    SELECT barcode, item_type, chain_id, name_he, manufacturer, unit_qty, unit_type,
+           is_weighted, alt_names, now()
+    FROM stage_products
+    WHERE is_new
+    ON CONFLICT (barcode) DO NOTHING
+"""
+
+_UPDATE_PRODUCTS = """
+    UPDATE products p SET
+        item_type = s.item_type,
+        chain_id = s.chain_id,
+        name_he = s.name_he,
+        manufacturer = s.manufacturer,
+        unit_qty = s.unit_qty,
+        unit_type = s.unit_type,
+        is_weighted = s.is_weighted,
+        alt_names = s.alt_names,
+        updated_at = now()
+    FROM stage_products s
+    WHERE NOT s.is_new
+      AND p.barcode = s.barcode
+      AND (p.item_type, p.chain_id, p.name_he, p.manufacturer, p.unit_qty, p.unit_type,
+           p.is_weighted, p.alt_names)
+          IS NOT DISTINCT FROM
+          (s.old_item_type, s.old_chain_id, s.old_name_he, s.old_manufacturer,
+           s.old_unit_qty, s.old_unit_type, s.old_is_weighted, s.old_alt_names)
 """
 
 # Latest prices row per staged barcode = the newest of the store's ``current_prices``
@@ -657,8 +665,7 @@ class Loader:
                     )
             cur.execute("CREATE UNIQUE INDEX ON stage_items (barcode)")
             cur.execute("ANALYZE stage_items")
-            cur.execute(_UPSERT_PRODUCTS)
-            result.products_written = cur.rowcount
+            result.products_written = self._upsert_products(cur, chain_id, by_barcode.values())
 
             bound, store_latest = self._store_price_bounds(store_id)
             if newer_file_at is not None and (store_latest is None or newer_file_at > store_latest):
@@ -679,6 +686,61 @@ class Loader:
             result.unchanged = unchanged
             result.heartbeats = heartbeats
         return result
+
+    def _upsert_products(
+        self, cur: psycopg.Cursor, chain_id: int, records: Iterable[PriceRec]
+    ) -> int:
+        """Insert new products and apply :func:`merge_product` to stored ones.
+
+        Returns the number of rows inserted or changed (unchanged rows are not written).
+        See the comment at :data:`_PRODUCT_COLUMNS` for the concurrency rule.
+        """
+        incoming = {
+            rec.barcode: ProductRow(
+                rec.item_type,
+                chain_id if rec.item_type == 0 else None,
+                rec.name,
+                rec.manufacturer,
+                rec.quantity,
+                rec.unit_type,
+                rec.is_weighted,
+            )
+            for rec in records
+        }
+        if not incoming:
+            return 0
+        cur.execute(
+            "SELECT barcode, " + ", ".join(_PRODUCT_COLUMNS) + " FROM products"
+            " WHERE barcode = ANY(%s)",
+            (list(incoming),),
+        )
+        stored = {row[0]: ProductRow(*row[1:]) for row in cur.fetchall()}
+        rows = []
+        for barcode, new in incoming.items():
+            old = stored.get(barcode)
+            merged = merge_product(old, new)
+            if old is not None and merged == old:
+                continue
+            rows.append(
+                (barcode, *astuple(merged), old is None, *(astuple(old) if old else (None,) * 8))
+            )
+        if not rows:
+            return 0
+        cur.execute(_STAGE_PRODUCTS)
+        with cur.copy(
+            "COPY stage_products (barcode, item_type, chain_id, name_he, manufacturer,"
+            " unit_qty, unit_type, is_weighted, alt_names, is_new, old_item_type,"
+            " old_chain_id, old_name_he, old_manufacturer, old_unit_qty, old_unit_type,"
+            " old_is_weighted, old_alt_names)"
+            " FROM STDIN"
+        ) as copy:
+            for row in rows:
+                copy.write_row(row)
+        cur.execute("ANALYZE stage_products")
+        cur.execute(_INSERT_NEW_PRODUCTS)
+        written = max(cur.rowcount, 0)
+        cur.execute(_UPDATE_PRODUCTS)
+        return written + max(cur.rowcount, 0)
 
     def _store_price_bounds(self, store_id: int) -> tuple[str | datetime, datetime | None]:
         """``(bound, latest)`` for a store.

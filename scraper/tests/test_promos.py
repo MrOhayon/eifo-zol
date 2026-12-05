@@ -576,13 +576,15 @@ def test_shufersal_percent_promotion_collapses() -> None:
             end="2031-01-01T02:59:00.000",
         ),
     )
-    prices = {"6935325410118": D("6.90"), "7290000000633": D("7.90"), "7290000000916": D("12.90")}
+    # 7290000000633 / 7290000000916 are Shufersal's own produce codes: internal keys.
+    own_633, own_916 = f"int:{SHUFERSAL}:7290000000633", f"int:{SHUFERSAL}:7290000000916"
+    prices = {"6935325410118": D("6.90"), own_633: D("7.90"), own_916: D("12.90")}
     (promo,) = parse_promos(doc, list_prices=prices).promotions
     assert promo.promo_code == "3246581"
     assert promo.discounted_price_per_unit is None
     assert promo.discount_rate == D(5)
-    assert promo.barcodes == ("6935325410118", "7290000000633", "7290000000916")
-    for barcode, published in (("6935325410118", "6.56"), ("7290000000633", "7.51")):
+    assert promo.barcodes == ("6935325410118", own_633, own_916)
+    for barcode, published in (("6935325410118", "6.56"), (own_633, "7.51")):
         unit = effective_unit_price(promo, prices[barcode])
         assert unit is not None and abs(unit - D(published)) <= D("0.01")
     # Without list prices the same rows stay FIXED, one variant per price.
@@ -612,7 +614,8 @@ def test_shufersal_per_kg_price_with_min_weight() -> None:
             end="2026-11-30T02:59:00.000",
         ),
     )
-    (promo,) = parse_promos(doc, list_prices={"7290000000091": D("10.90")}).promotions
+    own = {f"int:{SHUFERSAL}:7290000000091": D("10.90")}  # Shufersal's own red pepper code
+    (promo,) = parse_promos(doc, list_prices=own).promotions
     assert promo.discounted_price_per_unit == D("4.9000")
     assert promo.min_qty == D("0.10") and promo.max_qty == D(2)
     assert promo.ends_at == datetime(2026, 11, 30, 2, 59, tzinfo=ISRAEL_TZ)
@@ -637,7 +640,7 @@ def test_rami_levy_rows() -> None:
             item_xml("8410376044393", reward_type="2", min_qty="2", rate="50.00", price="8.95"),
         ),
     )
-    prices = {"7290000000236": D("14.90"), "8410376044393": D("17.90")}
+    prices = {f"int:{RAMI}:7290000000236": D("14.90"), "8410376044393": D("17.90")}
     result = parse_promos(doc, list_prices=prices)
     promos = by_code(result)
     assert promos["0001432821"].discounted_price_per_unit == D("12.0000")

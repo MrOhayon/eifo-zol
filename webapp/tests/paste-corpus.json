@@ -117,4 +117,21 @@
 {"input":"תפוחי אדמה","expected":[{"name":"תפוחי אדמה","qty":""}],"why":"compound product name"},
 {"input":"נייר טואלט","expected":[{"name":"נייר טואלט","qty":""}],"why":"compound product name"},
 {"input":"חומוס אחלה","expected":[{"name":"חומוס אחלה","qty":""}],"why":"brand name that looks like a casual word stays"},
-{"input":"","expected":[],"why":"empty line produces no item"}]
+{"input":"","expected":[],"why":"empty line produces no item"},
+{"input": "רשימת קניות לסופר", "expected": [], "why": "The family's list header (live report 2026-12-04): a title, not an item"},
+{"input": "*רשימת קניות לסופר*", "expected": [], "why": "Header in WhatsApp bold"},
+{"input": "🛒 רשימת קניות 🛒", "expected": [], "why": "Header wrapped in emoji"},
+{"input": "📝 רשימת קניות", "expected": [], "why": "Header after an emoji"},
+{"input": "רשימה לסופר", "expected": [], "why": "Header variant"},
+{"input": "לסופר", "expected": [], "why": "Header without a colon"},
+{"input": "קניות שבוע", "expected": [], "why": "Header: weekly shopping"},
+{"input": "קניות לשבוע", "expected": [], "why": "Header: for the week"},
+{"input": "קניות לשבת", "expected": [], "why": "Header: for Shabbat"},
+{"input": "*לסופר:*", "expected": [], "why": "Colon header inside bold markers"},
+{"input": "**ירקות**", "expected": [], "why": "An aisle name in bold is a section title"},
+{"input": "--- ירקות ---", "expected": [], "why": "An aisle name between dashes is a section title"},
+{"input": "מוצרי חלב", "expected": [], "why": "An aisle title is never one product"},
+{"input": "לקנות היום", "expected": [], "why": "Header: to buy today"},
+{"input": "בשר ועוף:", "expected": [], "why": "A colon header is tested whole, before the ו split"},
+{"input": "ירקות ופירות:", "expected": [], "why": "A colon header with ו"}
+]

@@ -474,3 +474,34 @@ def test_bundle_recovery_four_decimal_unit() -> None:
 def test_bundle_recovery_boundary(dp: str, expected: D) -> None:
     p = promo(dp=dp, min_qty="2", description="2 ב-10")
     assert bundle_price(p, D("6.00")) == expected
+
+
+def test_weighted_promo_prices_the_whole_weight() -> None:
+    """promo-3: a per-kg promo is not a bundle of min_qty kg."""
+
+    def kg(list_price: str, qty: str, p: PromoTerms) -> D:
+        return effective_line(
+            D(list_price), D(qty), [p], club_allowed=False, at=NOW, weighted=True
+        ).total
+
+    chicken = promo(dp="55.00", min_qty="1.5")  # "2 ק"ג ב-110", from 1.5 kg
+    assert kg("64.90", "2", chicken) == D("110.00")
+    assert kg("64.90", "1", chicken) == D("64.90")  # below min_qty: list price
+    avocado = promo(dp="5.90", min_qty="1", max_qty="3.4")  # "5.90 עד 3 ק"ג"
+    assert kg("7.90", "1.5", avocado) == D("8.85")
+    assert kg("7.90", "4", avocado) == D("24.80")
+    # Unit items keep whole bundles.
+    assert line("64.90", "2", [chicken]).total == D("114.95")
+
+
+def test_weighted_any_quantity_promo_applies_below_one_kg() -> None:
+    """A MinQty 0.01 promo on a weighed product (Rami "אבוקדו ב4.9 מוגבל ל3") prices
+    0.5 kg at the promo price per kg; a real minimum (1.5 kg) still needs the weight."""
+    avocado = promo(dp="4.90", min_qty="0.010", max_qty="3")
+    assert promo_line_total(avocado, D("5.70"), D("0.5"), weighted=True) == D("2.450")
+    total = effective_line(
+        D("5.70"), D("0.5"), [avocado], club_allowed=False, at=NOW, weighted=True
+    ).total
+    assert total == D("2.45")
+    chicken = promo(dp="55.00", min_qty="1.5")
+    assert promo_line_total(chicken, D("64.90"), D("0.5"), weighted=True) is None

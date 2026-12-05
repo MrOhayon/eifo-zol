@@ -29,7 +29,7 @@ import logging
 import re
 import time
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -38,6 +38,7 @@ import psycopg
 from psycopg import sql
 
 from scraper.parsers.common import (
+    FileHeader,
     FileKind,
     load_xml,
     parse_file_name,
@@ -59,6 +60,7 @@ from scraper.parsers.load import (
 
 __all__ = [
     "FileResult",
+    "file_store_code",
     "MissingPrices",
     "batch_order_key",
     "canonical_file_name",
@@ -157,6 +159,37 @@ def batch_order_key(name: str) -> tuple[int, datetime, int, str]:
 # --------------------------------------------------------------------------------------
 
 
+def file_store_code(name: str, header: FileHeader) -> str | None:
+    """The store a Price / Promo file belongs to: the file name's store code when it
+    disagrees with the header's ``StoreID``, else the header's.
+
+    Yayno Bitan / Carrefour (7290055700007) publish PriceFull files whose header carries
+    an older, shorter store code: ``PriceFull7290055700007-001-426-...`` says StoreID 232
+    (the Stores file lists store 426 as "קרפור סיטי קניון גבעתיים (2320)"), 464 says 417,
+    473 says 520. Loaded under the header code, the prices landed on placeholder store
+    rows with no city, or on another real branch (417, Kiryat Ono, got branch 464's
+    prices). The chain's PromoFull headers and its Stores file use the file-name codes, so
+    the file name is the identity that matches the rest of the chain's data. The other
+    phase-1 chains always agree (2026-12-04 archive: 0 of 1,883 files differ). The file
+    name is only used when it names the same chain as the header.
+    """
+    info = parse_file_name(name)
+    if (
+        info.store_code is not None
+        and header.store_code is not None
+        and info.store_code != header.store_code
+        and (info.chain_code is None or info.chain_code == header.chain_code)
+    ):
+        log.warning(
+            "%s: header StoreID %s differs from the file name's store %s; using the file name",
+            name,
+            header.store_code,
+            info.store_code,
+        )
+        return info.store_code
+    return header.store_code if header.store_code is not None else info.store_code
+
+
 def _resolve_slug(chain_slug: str | None, chain_code: str | None) -> str | None:
     """The ``chains.slug`` to write: the given slug when it fits the chain code, else the
     chain adapter's slug. A slug that belongs to another chain's adapter is dropped."""
@@ -211,10 +244,15 @@ def _load(
         return
 
     if kind in (FileKind.PRICE_FULL, FileKind.PRICE):
-        from scraper.parsers.prices import parse_prices
+        from scraper.parsers.prices import parse_prices_root
 
         started = time.perf_counter()
-        parsed_prices = parse_prices(data, file_name=name)
+        price_root = load_xml(data)
+        parsed_prices = parse_prices_root(
+            price_root,
+            file_name=name,
+            store_code=file_store_code(name, read_header(price_root)),
+        )
         result.parse_seconds = time.perf_counter() - started
         result.chain_code = parsed_prices.chain_code
         result.store_code = parsed_prices.store_code
@@ -261,6 +299,9 @@ def _load(
             f"promo file header lacks ChainID/StoreID (chain={header.chain_code!r},"
             f" store={header.store_code!r})"
         )
+    store_code = file_store_code(name, header)
+    if store_code != header.store_code:
+        header = replace(header, store_code=store_code)
     result.chain_code = header.chain_code
     result.store_code = header.store_code
     slug = _resolve_slug(chain_slug, header.chain_code)
@@ -293,7 +334,9 @@ def _load(
     started = time.perf_counter()
     # An empty mapping would tell the parser "the store sells nothing" and drop every
     # item; None (forced load without prices) applies the structural rules only.
-    parsed_promos = parse_promos_root(root, list_prices=list_prices or None, file_name=name)
+    parsed_promos = parse_promos_root(
+        root, list_prices=list_prices or None, file_name=name, store_code=header.store_code
+    )
     result.parse_seconds = xml_seconds + time.perf_counter() - started
     started = time.perf_counter()
     loaded_promos = loader.load_promos(

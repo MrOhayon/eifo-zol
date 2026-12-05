@@ -140,6 +140,12 @@ class Product(Base):
             postgresql_using="gin",
             postgresql_ops={"manufacturer": "gin_trgm_ops"},
         ),
+        Index(
+            "products_alt_names_trgm",
+            "alt_names",
+            postgresql_using="gin",
+            postgresql_ops={"alt_names": "gin_trgm_ops"},
+        ),
         Index("ix_products_chain_id", "chain_id"),
     )
 
@@ -154,6 +160,9 @@ class Product(Base):
     unit_type: Mapped[str | None] = mapped_column(Text)
     is_weighted: Mapped[bool] = mapped_column(Boolean, server_default=false())
     updated_at: Mapped[datetime | None]
+    alt_names: Mapped[str | None] = mapped_column(Text)
+    """Other chains' spellings the name does not show, joined by " | " (migration 0006;
+    filled by the loader). For matching only; ``name_he`` is the displayed name."""
 
     chain: Mapped[Chain | None] = relationship()
 

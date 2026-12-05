@@ -29,8 +29,10 @@ from scraper.parsers.common import (
     clean_text,
     decode_xml_bytes,
     detect_file_kind,
+    effective_item_type,
     find_path,
     first_value,
+    is_chain_plu,
     iter_named,
     load_xml,
     local_name,
@@ -552,7 +554,27 @@ def test_product_key_on_fixture_items_and_split() -> None:
             key = product_key(fields["itemtype"], fields["itemcode"], CHAIN_CODES[chain])
             owner, code = split_product_key(key)
             assert code == fields["itemcode"]
-            assert owner == (CHAIN_CODES[chain] if fields["itemtype"] == "0" else None)
+            internal = fields["itemtype"] == "0" or is_chain_plu(fields["itemcode"])
+            assert owner == (CHAIN_CODES[chain] if internal else None)
+
+
+def test_chain_own_code_block_is_an_internal_key() -> None:
+    # Shufersal 7290000000138 is white cabbage, Rami Levy's is sweet potato: one code,
+    # two products, so each chain keeps its own key.
+    shufersal, rami = "7290027600007", "7290058140886"
+    assert product_key("1", "7290000000138", shufersal) == f"int:{shufersal}:7290000000138"
+    assert product_key("1", "7290000000138", rami) == f"int:{rami}:7290000000138"
+    assert product_key(1, "7290000000091", rami) == f"int:{rami}:7290000000091"
+    assert product_key("0", "7290000000411", shufersal) == f"int:{shufersal}:7290000000411"
+    # Just outside the block: real brand barcodes (Tnuva milk, Katif cabbage).
+    assert product_key("1", "7290000056845", shufersal) == "7290000056845"
+    assert product_key("1", "7290000001043", shufersal) == "7290000001043"
+    assert product_key("1", "729000000013", shufersal) == "729000000013"
+    assert is_chain_plu("7290000000999") and is_chain_plu(" 7290000000000 ")
+    assert not is_chain_plu("72900000001380") and not is_chain_plu(None)
+    assert effective_item_type(1, "7290000000138") == 0
+    assert effective_item_type(1, "7290000056845") == 1
+    assert effective_item_type(0, "121") == 0
 
 
 # --------------------------------------------------------------------------------------

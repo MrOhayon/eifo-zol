@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from pydantic import field_serializer
+from typing import Literal
+
+from pydantic import Field, field_serializer
 
 from app.schemas.common import APIModel, Channel
 
@@ -35,6 +37,11 @@ class Store(APIModel):
     lat: float | None = None
     lon: float | None = None
     distance_km: float | None = None
+    # Where lat/lon come from: "address" (geocoded) or "city" (the city's centroid, so
+    # distance_km is only approximate). Set by the basket; left out of the JSON when unset.
+    geom_source: Literal["address", "city"] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
     @field_serializer("distance_km")
     def _round_distance(self, value: float | None) -> float | None:

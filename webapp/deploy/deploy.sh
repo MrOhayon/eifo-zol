@@ -122,6 +122,7 @@ fi
 
 # ---------------------------------------------------------------- 5. restart
 say "5/7 restart $SVC"
+STARTED=$(date "+%Y-%m-%d %H:%M:%S")
 systemctl restart "$SVC"
 if ! wait_up "$PORT" || ! systemctl is-active --quiet "$SVC"; then
   journalctl -u "$SVC" -n 40 --no-pager || true
@@ -136,13 +137,16 @@ journalctl -u "$SVC" -n 15 --no-pager
 say "6/7 verify"
 FAIL=0
 check() { if eval "$2"; then echo "  ok   $1"; else echo "  FAIL $1"; FAIL=1; fi; }
+# for lines the new process prints a moment after it starts (the catalog load takes ~1 s): retry up to 15 s
+logcheck() { local i; for i in $(seq 1 15); do if journalctl -u "$SVC" --since "$STARTED" --no-pager | grep -qE "$2"; then echo "  ok   $1"; return; fi; sleep 1; done; echo "  FAIL $1"; FAIL=1; }
 check "page is v3"                 "curl -fs http://127.0.0.1:$PORT/ | grep -q 'css/app.css'"
 check "app.js served"              "curl -fsI http://127.0.0.1:$PORT/js/app.js | grep -q ' 200'"
 check "classifier served"          "curl -fsI http://127.0.0.1:$PORT/js/categories.js | grep -q ' 200'"
-check "service worker shop-v3.6"   "curl -fs http://127.0.0.1:$PORT/sw.js | grep -q 'shop-v3.5'"
+SWV=$(grep -oE "shop-v[0-9.]+" "$APP/web/sw.js" | head -1)   # the version this checkout ships, never a hardcoded copy
+check "service worker $SWV"         "curl -fs http://127.0.0.1:$PORT/sw.js | grep -q '$SWV'"
 check "manifest served"            "curl -fsI http://127.0.0.1:$PORT/manifest.webmanifest | grep -q ' 200'"
-check "server log says v3"         "journalctl -u $SVC -n 50 --no-pager | grep -q 'v3'"
-check "catalog loaded"             "journalctl -u $SVC -n 50 --no-pager | grep -qE 'catalog: [0-9]+ products'"
+logcheck "server log says v3"      'v3'
+logcheck "catalog loaded"          'catalog: [0-9]+ products'
 check "migration backup exists"    "[ -f $SRV/db.json.pre-v2 ]"
 if [ -n "$DOMAIN" ]; then check "https through nginx"        "curl -fs https://$DOMAIN/ | grep -q 'css/app.css'"; fi
 echo "$COMMIT" > "$SRV/.deployed"

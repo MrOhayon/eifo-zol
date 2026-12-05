@@ -14,6 +14,7 @@ QUERY_MIN_LEN = 2
 QUERY_MAX_LEN = 80
 
 MatchKind = Literal["exact", "similar"]
+QtyUnit = Literal["unit", "g", "kg", "ml", "l"]
 
 
 def _is_none(value: object) -> bool:
@@ -26,6 +27,9 @@ class BasketItemIn(RequestModel):
     barcode: str | None = Field(default=None, min_length=1, max_length=64)
     q: str | None = None
     qty: PositiveQuantity
+    unit: QtyUnit | None = None
+    """What ``qty`` counts: an amount in g / kg / ml / l, or pieces ("unit"). Omitted:
+    packs (a barcode) or the list's own count (``q``), as before."""
 
     @field_validator("q")
     @classmethod
@@ -67,6 +71,12 @@ class BasketLine(APIModel):
     # Left out of the JSON for barcode items, so their lines stay exactly as before.
     query: str | None = Field(default=None, exclude_if=_is_none)
     match: MatchKind | None = Field(default=None, exclude_if=_is_none)
+    # True for a weighed product (``qty`` is kg, ``unit_price`` per kg); left out otherwise.
+    is_weighted: bool | None = Field(default=None, exclude_if=_is_none)
+    # Pack size of the priced product, as search reports it ("12" "יחידות" for a carton
+    # stored as 1 unit); left out when unknown.
+    unit_qty: Quantity | None = Field(default=None, exclude_if=_is_none)
+    unit_type: str | None = Field(default=None, exclude_if=_is_none)
 
 
 class BasketStore(APIModel):
@@ -82,3 +92,9 @@ class BasketStore(APIModel):
 class BasketResponse(APIModel):
     stores: list[BasketStore]
     items_count: int
+    stores_in_range: int | None = Field(default=None, exclude_if=_is_none)
+    """Stores inside the location filter that have current prices: 0 means there is no
+    branch to shop at in the area (not that the products were not found)."""
+    city_found: bool | None = Field(default=None, exclude_if=_is_none)
+    """Only for a ``city`` request: False when no city or store goes by that name (a typo;
+    only online stores are left). Left out otherwise."""

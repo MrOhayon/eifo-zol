@@ -483,8 +483,8 @@ def q_world(db_session: Session, world: World) -> QWorld:
     return QWorld(base=world, online_bamba_promo=promo.id)
 
 
-def _q(q: str, qty: str = "1") -> QueryItem:
-    return QueryItem(q=q, qty=D(qty))
+def _q(q: str, qty: str = "1", unit: str | None = None) -> QueryItem:
+    return QueryItem(q=q, qty=D(qty), unit=unit)
 
 
 def _by_store(result) -> dict:
@@ -666,6 +666,7 @@ def test_post_basket_q_http(client, q_world: QWorld) -> None:
     assert response.status_code == 200, response.text
     data = response.json()
     assert data["items_count"] == 3
+    assert data["stores_in_range"] >= len(data["stores"])
     b1 = next(s for s in data["stores"] if s["store"]["id"] == w.b1)
     assert b1["missing"] == ["קוויאר"]
     bread, bamba = b1["lines"]
@@ -679,6 +680,9 @@ def test_post_basket_q_http(client, q_world: QWorld) -> None:
         "promo_applied": None,
         "query": "במבה",
         "match": "exact",
+        # names-4 / household-6: the priced pack's size.
+        "unit_qty": "80",
+        "unit_type": "גרם",
     }
 
 
@@ -893,10 +897,17 @@ def test_q_zero_hit_falls_back_to_fewer_words(
         "similar",
         "דוריטוס סגול",
     )
-    # A pack word also matches "6*330": the cans are the six-pack, the single bottle at
-    # A1 is not (no fallback, since B1 matches).
+    # A pack word also matches "6*330": the cans are the six-pack. A1 has no six-pack but
+    # sells the single bottle: it gets six of them (qty-5), although B1 matched.
     picked = _picked(db_session, "שישית מירינדה")
-    assert picked == {w.b1: (c["mirinda_cans"], "exact")}
+    assert picked == {
+        w.b1: (c["mirinda_cans"], "exact"),
+        w.a1: (c["mirinda_15"], "similar"),
+    }
+    a1_line = _by_store(compute_basket(db_session, [_q("שישית מירינדה")], _loc(), []))[
+        w.a1
+    ].lines[0]
+    assert (a1_line.qty, a1_line.line_total) == (D("6"), D("37.20"))
     # No six-pack anywhere: six single bottles, never another multi-pack times six.
     result = compute_basket(db_session, [_q("שישית ספרייט")], _loc(), [])
     stores = _by_store(result)
@@ -907,4 +918,1362 @@ def test_q_zero_hit_falls_back_to_fewer_words(
         "similar",
         D("6"),
         D("36.00"),
+    )
+
+
+# --- Quantities, packs, ranking and matching fixes (family list, 2026-12) ------------------
+
+from app.services.basket import BarcodeItem, priced_qty  # noqa: E402
+from app.services.basket_match import (  # noqa: E402
+    ProductShape,
+    SizeHint,
+    pack_count,
+    product_shape,
+    reduced_queries,
+    split_size,
+)
+from app.services.names import display_manufacturer, display_name  # noqa: E402
+
+# key: (name_he, unit_qty, unit_type, is_weighted, {store attr: price})
+_FIX_ITEMS: dict[str, tuple[str, str | None, str | None, bool, dict[str, str]]] = {
+    "eggs12": ("ביצים L 12 יח*", "12", "יחידות", False, {"a1": "14.54"}),
+    # Rami Levy's row says 1 unit; the name says 12.
+    "eggs_rami": ("ביצים 12 יח גדול L", "1", "יחידות", False, {"b1": "14.20"}),
+    "bread900": ("לחם אחיד פרוס", "900", "גרם", False, {"a1": "8.30", "b1": "9.00"}),
+    "steak": ("סטייק עין טרי", "1", "קילוגרם", True, {"a1": "89.90"}),
+    "avocado": ("אבוקדו", "1", "קילוגרם", True, {"a1": "12.00"}),
+    "potato": (
+        "תפוח אדמה לבן ארוז",
+        "1",
+        "קילוגרם",
+        True,
+        {"a1": "4.90", "b1": "5.90"},
+    ),
+    "apple": ("תפוח עץ גאלה", "1", "קילוגרם", True, {"b1": "12.90"}),
+    "beef_pack": ('בשר טחון נקי 1 ק"ג', "1", "קילוגרם", False, {"a1": "57.90"}),
+    "beef_weighed": ("בשר טחון טרי", "1", "קילוגרם", True, {"b1": "79.90"}),
+    "beef_500": ("בשר בקר טחון קפוא", "500", "גרם", False, {"b_online": "29.90"}),
+    "beef_spiced": ("בשר בקר טחון מתובל", "500", "גרם", False, {"b_online": "25.00"}),
+    "diaper3": ("טיטולים מידה3", "30", "יחידות", False, {"a1": "45.00"}),
+    "diaper5": ("טיטולים פרימיום שלב 5", "30", "יחידות", False, {"b1": "40.00"}),
+    "diaper6": ("חיתולים שלב 6 האגיס", "30", "יחידות", False, {"b1": "42.00"}),
+    "chocolate_pack": (
+        "מארז מילקי שוקולד",
+        "4",
+        "יחידות",
+        False,
+        {"a1": "10.00", "b1": "10.00", "b_online": "10.00"},
+    ),
+    "soap": ("סבון כלים אוקסי", "750", "מיליליטר", False, {"a1": "11.90"}),
+    "dish_liquid": ("נוזל כלים פיירי לימון", "750", "מיליליטר", False, {"b1": "12.90"}),
+    "coke15": ("קוקה קולה 1.5 ליטר", "1.5", "ליטר", False, {"a1": "7.50"}),
+    "coke_diet6": ("קוקה קולה דייט 6*1.5", "9", "ליטר", False, {"b1": "45.90"}),
+    "coke1": ("קוקה קולה 1 ליטר בודד", "1", "ליטר", False, {"b1": "6.50"}),
+    "bamba80": (
+        "במבה חטיף בוטנים אסם",
+        "80",
+        "גרם",
+        False,
+        {"a1": "4.00", "b1": "4.90"},
+    ),
+    "bamba_bbq": (
+        "במבה מאנצ' ברביקיו 60",
+        "60",
+        "גרם",
+        False,
+        {"a1": "3.50", "b1": "3.90", "b_online": "4.20"},
+    ),
+    # One national shallot barcode at 2 stores vs dry onion under each chain's own code.
+    "shallot": ("בצל שאלוט", "250", "גרם", False, {"a1": "6.90", "b1": "6.90"}),
+    "onion_a": ("בצל יבש", "1", "קילוגרם", True, {"a1": "3.90"}),
+    "onion_b": ("בצל יבש.", "1", "קילוגרם", True, {"b1": "2.90"}),
+    "onion_c": ("בצל יבש", "1", "קילוגרם", True, {"b_online": "4.90"}),
+}
+
+
+@pytest.fixture
+def x_world(db_session: Session, world: World) -> RWorld:
+    s = db_session
+    codes = {key: f"72900030{n:05d}" for n, key in enumerate(_FIX_ITEMS)}
+    for key, (name, qty, unit, weighted, _) in _FIX_ITEMS.items():
+        s.add(
+            Product(
+                barcode=codes[key],
+                item_type=1,
+                name_he=name,
+                unit_qty=None if qty is None else D(qty),
+                unit_type=unit,
+                is_weighted=weighted,
+            )
+        )
+    s.flush()
+    for key, (*_, prices) in _FIX_ITEMS.items():
+        for attr, price in prices.items():
+            s.add(_price(getattr(world, attr), codes[key], price))
+    s.flush()
+    s.execute(text("REFRESH MATERIALIZED VIEW current_prices"))
+    return RWorld(base=world, codes=codes)
+
+
+def _lines(db_session: Session, items: list, **kw) -> dict[int, list]:
+    result = compute_basket(db_session, items, _loc(), [], penalty=D("25"), **kw)
+    return {s.store.id: s.lines for s in result.stores}
+
+
+def test_pack_count_and_shape() -> None:
+    assert pack_count("ביצים L 12 יח*", D("12"), "יחידות") == 12
+    assert pack_count("ביצים 12 יח גדול L", D("1"), "יחידות") == 12
+    assert pack_count("12 ביצי משק טריות L", None, None) == 12
+    assert pack_count("טונה בשמן 4*160ג", D("640"), "גרם") == 4
+    assert pack_count("ספרייט 4*1.5 ליטר", D("6"), "ליטר") == 4
+    assert pack_count("טונה סטארקיסט רביעיו", D("640"), "גרם") == 4
+    assert pack_count("2 ליטר חלב", None, None) == 1
+    assert pack_count("7 אפ 1.5 ליטר", D("1.5"), "ליטר") == 1
+    assert pack_count("לחם אחיד פרוס", D("900"), "גרם") == 1
+    assert product_shape("סטייק", D("1"), "קילוגרם", True) == ProductShape(
+        True, "m", 1000.0, 1
+    )
+    assert product_shape("חלב", D("1"), "ליטר", False) == ProductShape(
+        False, "v", 1000.0, 1
+    )
+
+
+def test_priced_qty_rules() -> None:
+    eggs = ProductShape(False, "u", 12.0, 12)
+    bread = ProductShape(False, "m", 900.0, 1)
+    bottle = ProductShape(False, "v", 500.0, 1)
+    weighed = ProductShape(True, "m", 1000.0, 1)
+    four_pack = ProductShape(False, "m", 640.0, 4)
+    eight_pack = ProductShape(False, "v", 1200.0, 8)
+    half_kg = ProductShape(False, "m", 500.0, 1)
+
+    def pq(qty: str, unit: str | None, shape: ProductShape, **kw) -> D:
+        return priced_qty(D(qty), unit, shape, pieces=kw.pop("pieces", True), **kw)
+
+    # qty-1 / branded-2: a count of pieces fills multi-packs.
+    assert pq("12", None, eggs) == 1
+    assert pq("2", None, eggs) == 2  # two cartons
+    assert pq("30", "unit", eggs) == 3
+    assert pq("4", None, four_pack) == 1
+    assert pq("6", None, eight_pack) == 1
+    # Barcode items keep "number of packs" unless they say pieces.
+    assert pq("12", None, eggs, pieces=False) == 12
+    assert pq("12", "unit", eggs, pieces=False) == 1
+    # qty-2 / fresh-5 / promo-2: an amount buys whole packs; weighed goods take kg.
+    assert pq("750", "g", bread) == 1
+    assert pq("1500", "ml", bottle) == 3
+    assert pq("0.5", "kg", weighed) == D("0.5")
+    assert pq("500", "g", weighed) == D("0.5")
+    assert pq("0.75", None, bread) == 1  # an older client's "750 גרם"
+    assert pq("0.5", None, eggs) == 1
+    assert pq("0.5", None, weighed) == D("0.5")
+    # qty-4 / fresh-6: pieces of a weighed product use a typical piece weight.
+    assert pq("2", "unit", weighed, piece_weight=D("0.3")) == D("0.6")
+    assert pq("2", None, weighed) == 2  # unit-less: kg, as before
+    # fresh-7: a substitute is bought for the reference's amount.
+    assert pq("1", None, half_kg, exact=False, target_dim="m", target_size=1000.0) == 2
+    assert pq("1", None, weighed, exact=False, target_dim="m", target_size=500.0) == D(
+        "0.5"
+    )
+    assert pq("1", None, half_kg, exact=True, target_dim="m", target_size=1000.0) == 1
+    # A small reference (a snack bag) is never bought as several smaller bags, and
+    # 1.5 L is one 1 L bottle (branded-10 repro).
+    bag = ProductShape(False, "m", 50.0, 1)
+    assert pq("1", None, bag, exact=False, target_dim="m", target_size=210.0) == 1
+    litre = ProductShape(False, "v", 1000.0, 1)
+    assert pq("1", None, litre, exact=False, target_dim="v", target_size=1500.0) == 1
+    # A size gap too big to bridge prices one pack (50 diapers vs a 1-unit row).
+    one = ProductShape(False, "u", 1.0, 1)
+    assert pq("1", None, one, exact=False, target_dim="u", target_size=42.0) == 1
+
+
+def test_query_text_rules() -> None:
+    import re
+
+    # fresh-1: a construct plural before another word folds to the singular.
+    assert {"תפוח", "תפוחים"} <= set(word_forms("תפוחי", construct=True))
+    assert word_forms("ביסלי") == ("ביסלי", "ביסליים")
+    # branded-5 / household-4: sizes leave the name tokens.
+    assert split_size(["במבה", "80", "גרם"]) == (
+        ["במבה"],
+        ["80", "גרם"],
+        SizeHint("m", 80),
+    )
+    assert split_size(["אקונומיקה", "4ל"])[2] == SizeHint("v", 4000)
+    assert split_size(["קולה", "1.5"])[2] == SizeHint(None, 1.5)
+    assert split_size(["טיטולים", "שלב", "3"])[2] is None
+    # household-2/3: fallbacks keep the product noun and the size.
+    assert reduced_queries("טיטולים שלב 3") == []
+    assert reduced_queries("מארז טיטולים") == [("טיטולים", 1)]
+    assert reduced_queries("סבון כלים 1 ליטר") == []
+    assert reduced_queries("דוריטוס סגול") == [("דוריטוס", 1)]
+    assert reduced_queries("שקיות סנדוויץ") == []  # never "סנדוויץ" alone
+    assert product_shape("חיתולי במבינו 50יח מידה3", D("1"), "יחידות", False).size == 50
+    assert reduced_queries("שלישיית משחת שיניים")[0] == ("משחת שיניים", 3)
+    # fresh-2: apples are never potatoes; branded-3: diet and multi-packs are variants.
+    pat = query_patterns("תפוחים")
+    assert pat is not None and pat.exclude is not None
+    assert re.search(pat.exclude, "תפוח אדמה לבן ארוז")
+    assert not re.search(pat.exclude, "תפוח עץ גאלה")
+    pat = query_patterns("קוקה קולה")
+    assert pat is not None and pat.demote is not None
+    assert re.search(pat.demote, "קוקה קולה דייט 1.5", re.I)
+    assert re.search(pat.demote, "קוקה קולה 6*1.5")
+    # household-2: an all-digit token only needs non-digits around it.
+    pat = query_patterns("טיטולים שלב 3")
+    assert pat is not None
+    assert all(re.search(t, "טיטולים מידה3") for t in pat.tokens)
+    assert not all(re.search(t, "טיטולים מידה 30") for t in pat.tokens)
+
+
+def test_display_names() -> None:
+    assert display_name("חלב טרי 3% 1 ליטר רמ") == "חלב טרי 3% 1 ליטר…"
+    assert display_name("פסטה מסולסלים אסם 50", D("500")) == "פסטה מסולסלים אסם…"
+    assert display_name("ביצים L 12 יח*") == "ביצים L 12 יח"
+    assert display_name("פסטת ביצים 250 גרם -") == "פסטת ביצים 250 גרם"
+    for kept in (
+        'בשר טחון נקי 1 ק"ג מ',
+        "גבינה צהובה 28% רמי",
+        "סכינים חד פעמי 50 יח",
+        "פרוטאין קולור 7.35 פ",
+        "ביצים 18 יח L פיקוח מ.לסר",
+    ):
+        assert display_name(kept) == kept, kept
+    assert display_manufacturer('א.ב. אברהם ביטון בע"') == "א.ב. אברהם ביטון"
+    # Stored spellings: an escaped quote, a cut "בע", no quote at all.
+    for stored in ('י.את.א.ברמן בע\\"מ', 'י.את.א.ברמן בע"\\מ', "י.את.א.ברמן בעמ"):
+        assert display_manufacturer(stored) == "י.את.א.ברמן", stored
+    assert display_manufacturer("מאפיית דוידוביץ ובניו בע") == "מאפיית דוידוביץ ובניו"
+    assert display_manufacturer('המאפה של ד\\"ר מרק') == 'המאפה של ד"ר מרק'
+    assert display_manufacturer("פירות בעמק") == "פירות בעמק"
+
+
+def test_q_eggs_count_is_one_pack(db_session: Session, x_world: RWorld) -> None:
+    """qty-1: "ביצים L" x 12 is one 12-pack, also when unit_qty says 1."""
+    w, c = x_world.base, x_world.codes
+    lines = _lines(db_session, [_q("ביצים L", "12")])
+    (a1,) = lines[w.a1]
+    assert (a1.barcode, a1.qty, a1.line_total) == (c["eggs12"], D("1"), D("14.54"))
+    assert a1.name_he == "ביצים L 12 יח"  # names-5: the stray "*" is gone
+    (b1,) = lines[w.b1]
+    assert (b1.barcode, b1.qty, b1.line_total) == (c["eggs_rami"], D("1"), D("14.20"))
+    # A barcode item stays "number of packs" unless it says it counts pieces.
+    lines = _lines(db_session, [(c["eggs12"], D("2"))])
+    assert lines[w.a1][0].qty == D("2")
+    lines = _lines(db_session, [BarcodeItem(c["eggs12"], D("12"), "unit")])
+    assert lines[w.a1][0].qty == D("1")
+
+
+def test_q_amounts_buy_whole_packs(db_session: Session, x_world: RWorld) -> None:
+    """qty-2 / fresh-5: 750 g of bread is one 900 g loaf; weighed goods take kg."""
+    w, c = x_world.base, x_world.codes
+    for items in ([_q("לחם פרוס", "750", "g")], [_q("לחם פרוס", "0.75")]):
+        (line,) = _lines(db_session, items)[w.a1]
+        assert (line.barcode, line.qty, line.line_total) == (
+            c["bread900"],
+            D("1"),
+            D("8.30"),
+        )
+        assert line.is_weighted is None
+    (line,) = _lines(db_session, [_q("אבוקדו", "500", "g")])[w.a1]
+    assert (line.qty, line.line_total, line.is_weighted) == (D("0.5"), D("6.00"), True)
+
+
+def test_q_weighed_pieces_and_unit_flag(db_session: Session, x_world: RWorld) -> None:
+    """qty-4 / fresh-6: two steaks are about 0.6 kg, and the line says it is weighed."""
+    w = x_world.base
+    (line,) = _lines(db_session, [_q("סטייקים", "2", "unit")])[w.a1]
+    assert (line.qty, line.line_total, line.is_weighted) == (D("0.6"), D("53.94"), True)
+    (line,) = _lines(db_session, [_q("סטייקים", "2")])[w.a1]
+    assert line.qty == D("2")
+
+
+def test_q_unit_field_over_http(client, db_session: Session, x_world: RWorld) -> None:
+    w = x_world.base
+    # ranking-5: a city-centroid location is reported as such.
+    db_session.execute(
+        text("UPDATE stores SET geom_source = 'city' WHERE id = :id"), {"id": w.a1}
+    )
+    body = {
+        "items": [
+            {"q": "סטייקים", "qty": "2", "unit": "unit"},
+            {"q": "לחם פרוס", "qty": "750", "unit": "g"},
+        ],
+        "lat": ORIGIN[0],
+        "lon": ORIGIN[1],
+        "radius_km": 10,
+    }
+    data = client.post("/v1/basket", json=body).json()
+    a1 = next(s for s in data["stores"] if s["store"]["id"] == w.a1)
+    steak, bread = a1["lines"]
+    assert (steak["qty"], steak["is_weighted"]) == ("0.6", True)
+    assert bread["qty"] == "1" and "is_weighted" not in bread
+    assert a1["store"]["geom_source"] == "city"
+    bad = client.post(
+        "/v1/basket", json={"items": [{"q": "חלב", "qty": "1", "unit": "x"}]}
+    )
+    assert bad.status_code == 422
+
+
+def test_q_size_in_text_is_a_size_hint(db_session: Session, x_world: RWorld) -> None:
+    """branded-5 / branded-6: "במבה 80 גרם" finds the 80 g bag although its name lacks
+    "80 גרם"; plain "במבה" is never the barbecue flavour."""
+    w, c = x_world.base, x_world.codes
+    for q in ("במבה 80 גרם", "במבה"):
+        lines = _lines(db_session, [_q(q)])
+        for store in (w.a1, w.b1):
+            assert (lines[store][0].barcode, lines[store][0].match) == (
+                c["bamba80"],
+                "exact",
+            ), (q, store)
+
+
+def test_q_fresh_produce_words(db_session: Session, x_world: RWorld) -> None:
+    """fresh-1, fresh-2, fresh-4."""
+    w, c = x_world.base, x_world.codes
+    lines = _lines(db_session, [_q("תפוחי אדמה")])
+    assert lines[w.a1][0].barcode == c["potato"]
+    assert lines[w.b1][0].barcode == c["potato"]
+    lines = _lines(db_session, [_q("תפוחים")])
+    assert w.a1 not in lines  # sells potatoes only
+    assert lines[w.b1][0].barcode == c["apple"]
+    # Dry onion under three chain codes beats one shallot barcode at two stores.
+    lines = _lines(db_session, [_q("בצל")])
+    assert lines[w.a1][0].barcode == c["onion_a"]
+    assert (lines[w.b1][0].barcode, lines[w.b1][0].match) == (c["onion_b"], "exact")
+
+
+def test_q_minced_meat_same_amount_and_plain(
+    db_session: Session, x_world: RWorld
+) -> None:
+    """fresh-7 / fresh-8: a 1 kg reference is two 500 g packs or 1 kg weighed; seasoned
+    meat is a variant."""
+    w, c = x_world.base, x_world.codes
+    lines = _lines(db_session, [_q("בשר טחון")])
+    assert (lines[w.a1][0].barcode, lines[w.a1][0].match) == (c["beef_pack"], "exact")
+    b1 = lines[w.b1][0]
+    assert (b1.barcode, b1.qty, b1.line_total) == (
+        c["beef_weighed"],
+        D("1"),
+        D("79.90"),
+    )
+    online = lines[w.b_online][0]
+    assert (online.barcode, online.qty, online.line_total) == (
+        c["beef_500"],
+        D("2"),
+        D("59.80"),
+    )
+
+
+def test_q_diaper_sizes_and_packs(db_session: Session, x_world: RWorld) -> None:
+    """household-2 / household-3: a size is never swapped; "מארז" is not the product."""
+    w, c = x_world.base, x_world.codes
+    lines = _lines(db_session, [_q("טיטולים שלב 3")])
+    assert lines[w.a1][0].barcode == c["diaper3"]
+    assert w.b1 not in lines
+    lines = _lines(db_session, [_q("חיתולים שלב 3")])
+    assert set(lines) == {w.a1}
+    lines = _lines(db_session, [_q("מארז טיטולים")])
+    picked = {line[0].barcode for line in lines.values()}
+    assert c["chocolate_pack"] not in picked
+    assert c["diaper3"] in picked
+
+
+def test_q_synonyms_fill_stores(db_session: Session, x_world: RWorld) -> None:
+    """household-5: "סבון כלים" is "נוזל כלים" at a store that has no "סבון כלים"."""
+    w, c = x_world.base, x_world.codes
+    lines = _lines(db_session, [_q("סבון כלים")])
+    assert (lines[w.a1][0].barcode, lines[w.a1][0].match) == (c["soap"], "exact")
+    assert (lines[w.b1][0].barcode, lines[w.b1][0].match) == (
+        c["dish_liquid"],
+        "similar",
+    )
+
+
+def test_q_single_bottle_is_never_a_diet_six_pack(
+    db_session: Session, x_world: RWorld
+) -> None:
+    """branded-3."""
+    w, c = x_world.base, x_world.codes
+    lines = _lines(db_session, [_q("קוקה קולה 1.5")])
+    assert lines[w.a1][0].barcode == c["coke15"]
+    assert lines[w.b1][0].barcode == c["coke1"]
+
+
+def test_basket_coverage_ranks_before_price(db_session: Session, world: World) -> None:
+    """ranking-2 / location-1: a store with fewer items never displaces a fuller one."""
+    items = [(MILK, D("1")), (BREAD, D("1"))]
+    # Without a penalty the online store (milk only, 5.00) has the lowest score.
+    result = compute_basket(db_session, items, _loc(), [], penalty=D("0"), limit=2)
+    assert {s.store.id for s in result.stores} == {world.a1, world.b1}
+    assert [len(s.missing) for s in result.stores] == [0, 0]
+
+
+# --- Round 2 fixes (family list, 2026-12-04) -----------------------------------------------
+
+from app.services.basket import piece_kg  # noqa: E402
+
+# key: (name_he, unit_qty, unit_type, is_weighted, {store attr: price})
+_R2_ITEMS: dict[str, tuple[str, str | None, str | None, bool, dict[str, str]]] = {
+    # "ביצים": chocolate eggs are sold everywhere, real eggs at A1 only.
+    "choc_eggs": (
+        "ביצי שוקולד חנוכיה ק",
+        "1",
+        "יחידות",
+        False,
+        {"a1": "19.90", "b1": "22.90", "b_online": "23.90"},
+    ),
+    "eggs12": ("ביצים 12 יח גדול L", "1", "יחידות", False, {"a1": "14.20"}),
+    # "קוקה קולה": a 9 L six-pack named without its count, and the same name at 12 L.
+    "coke9": (
+        "קוקה קולה משקה קולה",
+        "9",
+        "ליטר",
+        False,
+        {"a1": "45.90", "b1": "45.90"},
+    ),
+    "coke12": ("קוקה קולה משקה קולה", "12", "ליטר", False, {"b_online": "53.90"}),
+    "coke1": (
+        "קוקה קולה 1ליטר בודד",
+        "1",
+        "ליטר",
+        False,
+        {"a1": "6.50", "b1": "7.50", "far": "6.50"},
+    ),
+    "coke15": (
+        "קוקה-קולה בקבוק 1.5",
+        "1.5",
+        "ליטר",
+        False,
+        {"a1": "8.20", "b1": "8.30"},
+    ),
+    "coke150": ("קוקה קולה", "150", "מיליליטר", False, {"b_online": "8.90"}),
+    # Six-packs: a single 1.5 L bottle at A1, a 500 ml six-pack filed as 3 L at B1.
+    "water15": ("מים מינרליים 1.5 ליטר", "1.5", "ליטר", False, {"a1": "3.00"}),
+    "water_pack": ('מים סן בנדטו 500 מ"ל', "3", "ליטר", False, {"b1": "18.70"}),
+    "mirinda15": ("מירינדה 1.5 ליטר", "1.5", "ליטר", False, {"a1": "6.20"}),
+    "mirinda500": ('מירינדה בקבוק 500 מ"ל', "500", "מיליליטר", False, {"b1": "7.20"}),
+    "diapers": ("טיטולים פרימיום", "24", "יחידות", False, {"a1": "34.50"}),
+    "breast": ("חזה עוף טרי ארוז", "1", "קילוגרם", True, {"a1": "34.90"}),
+    "legs": ("כרעיים עוף ארוז", "1", "קילוגרם", True, {"a1": "21.90"}),
+    # "שניצל" is meat; "פלפל אדום" is fresh; "מגבוני תינוק" are not floor wipes.
+    "corn_schnitzel": (
+        "שניצל תירס מרכיבים",
+        "750",
+        "גרם",
+        False,
+        {"a1": "29.90", "b1": "29.90", "b_online": "29.90"},
+    ),
+    "chicken_schnitzel": ("שניצל עוף מאמא", "700", "גרם", False, {"a1": "41.90"}),
+    "roasted_pepper": (
+        "פלפלים אדומים קלויים על האש",
+        "650",
+        "גרם",
+        False,
+        {"a1": "15.90", "b1": "15.90", "b_online": "15.90"},
+    ),
+    "pepper": ("פלפל אדום", "1", "קילוגרם", True, {"a1": "6.80"}),
+    "floor_wipes": (
+        "מגבוני רצפה פרחי בר",
+        "30",
+        "יחידות",
+        False,
+        {"a1": "9.90", "b1": "9.90"},
+    ),
+    "baby_wipes": ("מגבונים לתינוק", "72", "יחידות", False, {"a1": "12.90"}),
+    # #41: a roll count only in the name of a pack filed in metres.
+    "tp_metres": ("נייר טואלט לילי פסטל32גל", "552", "מטרים", False, {"a1": "39.90"}),
+    "tp_48": ("נייר טואלט 48 גליל", "48", "יחידות", False, {"a1": "44.90"}),
+    # #51: 500 g of yellow cheese is not the grated bag.
+    "grated": (
+        "גבינה צהובה מגורדת",
+        "500",
+        "גרם",
+        False,
+        {"a1": "37.50", "b1": "38.90"},
+    ),
+    "emek": (
+        "גבינה צהובה עמק 28%",
+        "400",
+        "גרם",
+        False,
+        {"a1": "25.90", "b1": "26.90"},
+    ),
+    # 750 g of bread is the common loaf, not a rarer 750 g rye (weights never pick the
+    # reference by amount; volumes do).
+    "bread900": (
+        "לחם אחיד פרוס",
+        "900",
+        "גרם",
+        False,
+        {"a1": "8.30", "b1": "9.00", "b_online": "9.50"},
+    ),
+    "rye750": ("לחם שיפון פרוס", "750", "גרם", False, {"a1": "13.90", "b1": "13.90"}),
+    # location-6: A1 alone prefers the cheaper one; with B1 the other is widely sold.
+    "safed_goat": ("גבינה צפתית עיזים", "250", "גרם", False, {"a1": "10.00"}),
+    "safed_soft": (
+        "גבינה צפתית מעודנת",
+        "250",
+        "גרם",
+        False,
+        {"a1": "12.00", "b1": "12.00"},
+    ),
+}
+
+
+@pytest.fixture
+def y_world(db_session: Session, world: World) -> RWorld:
+    s = db_session
+    codes = {key: f"72900040{n:05d}" for n, key in enumerate(_R2_ITEMS)}
+    for key, (name, qty, unit, weighted, _) in _R2_ITEMS.items():
+        s.add(
+            Product(
+                barcode=codes[key],
+                item_type=1,
+                name_he=name,
+                unit_qty=None if qty is None else D(qty),
+                unit_type=unit,
+                is_weighted=weighted,
+            )
+        )
+    s.flush()
+    for key, (*_, prices) in _R2_ITEMS.items():
+        for attr, price in prices.items():
+            s.add(_price(getattr(world, attr), codes[key], price))
+    s.flush()
+    s.execute(text("REFRESH MATERIALIZED VIEW current_prices"))
+    return RWorld(base=world, codes=codes)
+
+
+def test_r2_eggs_are_never_chocolate(db_session: Session, y_world: RWorld) -> None:
+    """#50: plain "ביצים" never resolves to chocolate eggs; asked for, they match."""
+    w, c = y_world.base, y_world.codes
+    lines = _lines(db_session, [_q("ביצים")])
+    assert lines[w.a1][0].barcode == c["eggs12"]
+    assert w.b1 not in lines and w.b_online not in lines
+    lines = _lines(db_session, [_q("ביצי שוקולד")])
+    assert lines[w.b1][0].barcode == c["choc_eggs"]
+
+
+def test_r2_cola_reference_is_a_single_bottle(
+    db_session: Session, y_world: RWorld
+) -> None:
+    """#49 / #52: one name at two sizes does not pool its stores; a bare name sold at
+    one store does not lead; an amount prefers a pack of that size."""
+    w, c = y_world.base, y_world.codes
+    (a1,) = _lines(db_session, [_q("קוקה קולה")])[w.a1]
+    assert (a1.barcode, a1.match) == (c["coke1"], "exact")
+    (a1,) = _lines(db_session, [_q("קוקה קולה", "1500", "ml")])[w.a1]
+    assert (a1.barcode, a1.qty, a1.match) == (c["coke15"], D("1"), "exact")
+
+
+def test_r2_pack_words_and_counts(db_session: Session, y_world: RWorld) -> None:
+    """#44, #48, #15/#10/#30: a count of a pack word is packs; a dropped pack word
+    never buys more than its count of small bottles; 2 diapers are two packs."""
+    w, c = y_world.base, y_world.codes
+    lines = _lines(db_session, [_q("שישיות מים", "2", "unit")])
+    a1, b1 = lines[w.a1][0], lines[w.b1][0]
+    assert (a1.barcode, a1.qty, a1.line_total) == (c["water15"], D("12"), D("36.00"))
+    assert (b1.barcode, b1.qty, b1.line_total) == (c["water_pack"], D("2"), D("37.40"))
+    lines = _lines(db_session, [_q("שישית מירינדה")])
+    assert (lines[w.a1][0].barcode, lines[w.a1][0].qty) == (c["mirinda15"], D("6"))
+    b1 = lines[w.b1][0]
+    assert (b1.barcode, b1.qty, b1.line_total) == (c["mirinda500"], D("6"), D("43.20"))
+    (line,) = _lines(db_session, [_q("טיטולים", "2", "unit")])[w.a1]
+    assert (line.barcode, line.qty) == (c["diapers"], D("2"))
+    (line,) = _lines(db_session, [_q("טיטולים", "24", "unit")])[w.a1]
+    assert line.qty == D("1")
+
+
+def test_r2_piece_weights_use_the_head_noun(
+    db_session: Session, y_world: RWorld
+) -> None:
+    """#36 / #37: two breasts are 0.6 kg and four legs 1.4 kg, not whole chickens."""
+    w = y_world.base
+    lines = _lines(
+        db_session, [_q("חזה עוף", "2", "unit"), _q("כרעיים עוף", "4", "unit")]
+    )[w.a1]
+    assert [(ln.qty, ln.is_weighted) for ln in lines] == [
+        (D("0.6"), True),
+        (D("1.4"), True),
+    ]
+    assert piece_kg("חזה עוף") == D("0.3")
+    assert piece_kg("כרעיים") == D("0.35")
+    assert piece_kg("שוקיים עוף") == D("0.25")
+    assert piece_kg("תפוחי אדמה") == D("0.2")
+    assert piece_kg("עוף שלם") == D("1.8")
+    assert piece_kg("פיתות") is None
+
+
+def test_r2_variants_meat_produce_and_baby(
+    db_session: Session, y_world: RWorld
+) -> None:
+    """#38, #39, #45: vegetable schnitzel, roasted peppers and floor wipes are
+    variants; "מגבוני תינוק" finds "מגבונים לתינוק"."""
+    w, c = y_world.base, y_world.codes
+    lines = _lines(db_session, [_q("שניצל"), _q("פלפל אדום"), _q("מגבוני תינוק")])
+    assert [ln.barcode for ln in lines[w.a1]] == [
+        c["chicken_schnitzel"],
+        c["pepper"],
+        c["baby_wipes"],
+    ]
+    assert [ln.match for ln in lines[w.a1]] == ["exact", "exact", "exact"]
+    # B1 has only the variants: they still stand in, but never floor wipes for babies.
+    assert {ln.query for ln in lines[w.b1]} == {"שניצל", "פלפל אדום"}
+
+
+def test_r2_same_store_same_product_at_any_radius(
+    db_session: Session, y_world: RWorld
+) -> None:
+    """location-6: the reference is chosen over a wider area, so A1 prices the same
+    product whether the radius takes in B1 or not."""
+    w, c = y_world.base, y_world.codes
+    for radius in (1.0, 10.0):
+        result = compute_basket(
+            db_session, [_q("גבינה צפתית")], _loc(radius_km=radius), []
+        )
+        (line,) = _by_store(result)[w.a1].lines
+        assert (line.barcode, line.match) == (c["safed_soft"], "exact"), radius
+
+
+def test_r2_stores_in_range_and_line_sizes(
+    db_session: Session, y_world: RWorld
+) -> None:
+    """location-5 / names-4: the response says how many stores are in range (0: no
+    branch nearby), and each line carries its pack size."""
+    w, c = y_world.base, y_world.codes
+    nowhere = _loc(lat=29.55, lon=34.95, radius_km=1.0, channels=("store",))
+    result = compute_basket(db_session, [_q("ביצים")], nowhere, [])
+    assert (result.stores, result.stores_in_range) == ([], 0)
+    result = compute_basket(db_session, [_q("קוויאר")], _loc(), [])
+    assert result.stores == [] and result.stores_in_range > 0
+    (line,) = _by_store(compute_basket(db_session, [_q("ביצים")], _loc(), []))[
+        w.a1
+    ].lines
+    # A 12-pack filed as 1 unit reports the count from its name.
+    assert (line.barcode, line.unit_qty, line.unit_type) == (
+        c["eggs12"],
+        D("12"),
+        "יחידות",
+    )
+
+
+def test_r2_pack_count_and_priced_qty_rules() -> None:
+    """#13 / #48b / #15: hidden multi-packs, pack words and the substitute cap."""
+    assert pack_count('מים סן בנדטו 500 מ"ל', D("3"), "ליטר") == 6
+    assert pack_count("מים מינרלים מי עדן 6", D("9"), "ליטר") == 6
+    assert pack_count('קוקה קולה 150 מ"ל 12', D("1800"), "מיליליטר") == 12
+    assert pack_count("מים מינרלים 2", D("2"), "ליטר") == 1
+    assert pack_count('סוכר 1 ק"ג', D("1000"), "גרם") == 1
+    bottle500 = ProductShape(False, "v", 500.0, 1)
+    six = ProductShape(False, "v", 9000.0, 6)
+    diapers = ProductShape(False, "u", 24.0, 24)
+
+    def pq(qty: str, unit: str | None, shape: ProductShape, **kw) -> D:
+        return priced_qty(D(qty), unit, shape, pieces=kw.pop("pieces", True), **kw)
+
+    # "שישית מירינדה" at a store with 500 ml bottles: six, not eighteen.
+    assert (
+        pq(
+            "1",
+            None,
+            bottle500,
+            factor=6,
+            exact=False,
+            target_dim="v",
+            target_size=1500.0,
+        )
+        == 6
+    )
+    # Six pieces of a hidden six-pack are one pack; 2 x "שישיות" are two packs.
+    assert pq("6", "unit", six) == 1
+    assert pq("2", "unit", six, packs=True) == 2
+    assert pq("2", "unit", bottle500, factor=6, packs=True) == 12
+    assert pq("2", None, six, factor=6) == 2
+    # A small count of a big pack is packs.
+    assert pq("2", "unit", diapers) == 2
+    assert pq("30", "unit", diapers) == 2
+
+
+def test_r2_display_name_nits() -> None:
+    """#23-#26."""
+    assert display_name("דוריטוס גריל 10 * 25", D("250")) == "דוריטוס גריל 10 * 25"
+    assert display_name("דזיטול מחטא בגדים 1.", D("1.5")) == "דזיטול מחטא בגדים…"
+    assert display_name("קרטון חלב 3% 2 ליטר *.") == "קרטון חלב 3% 2 ליטר"
+    assert display_name("טונה סטארקיסט בשמן ק") == "טונה סטארקיסט בשמן…"
+    assert display_name("שניצל קפוא.") == "שניצל קפוא"
+    assert display_manufacturer("קאלוו קונסרבס ס.ל.יו. ,") == "קאלוו קונסרבס ס.ל.יו."
+    assert display_manufacturer("פרימיום-חברה לדברי מ") == "פרימיום-חברה לדברי…"
+
+
+def test_r2_query_rules() -> None:
+    """#41, #45, #46: "גלילי" is a size unit; baby words are one word; a digit glued to
+    a demoted word still bounds it."""
+    import re
+
+    assert split_size(["32", "גלילי", "נייר", "טואלט"])[2] == SizeHint("u", 32)
+    pat = query_patterns("מגבוני תינוק")
+    assert pat is not None
+    assert all(re.search(t, "מגבונים לתינוק") for t in pat.tokens)
+    pat = query_patterns("נוזל כביסה")
+    assert pat is not None and pat.demote is not None
+    assert re.search(pat.demote, "נוזל+מ.כביסה בייבי2ל XPO", re.I)
+    pat = query_patterns("קוקה קולה")
+    assert pat is not None and re.search(pat.prefix, "קוקה-קולה בקבוק 1.5")
+
+
+def test_r2_counts_in_names_and_amounts(db_session: Session, y_world: RWorld) -> None:
+    """#41 / #51: "32 גלילי נייר טואלט" finds the 32-roll pack filed in metres; 500 g of
+    yellow cheese is the plain block, not the grated bag that weighs 500 g."""
+    w, c = y_world.base, y_world.codes
+    (line,) = _lines(db_session, [_q("32 גלילי נייר טואלט")])[w.a1]
+    assert line.barcode == c["tp_metres"]
+    lines = _lines(db_session, [_q("גבינה צהובה", "500", "g")])
+    assert lines[w.a1][0].barcode == c["emek"]
+    assert lines[w.b1][0].barcode == c["emek"]
+
+
+def test_r2_amount_picks_bottles_not_loaves(
+    db_session: Session, y_world: RWorld
+) -> None:
+    """A volume amount prefers a bottle of that size (cola 1.5 L); a weight does not
+    pick the reference (750 g of bread is the common 900 g loaf); refined olive oil is a
+    variant."""
+    import re
+
+    w, c = y_world.base, y_world.codes
+    (line,) = _lines(db_session, [_q("לחם פרוס", "750", "g")])[w.a1]
+    assert (line.barcode, line.qty) == (c["bread900"], D("1"))
+    pat = query_patterns("שמן זית")
+    assert pat is not None and pat.demote is not None
+    assert re.search(pat.demote, "שמן זית מזוכך 750 מל")
+    assert not re.search(pat.demote, "שמן זית כתית מעולה 750 מל")
+
+
+# --- Cycle 2 fixes (family list, 2026-12-04) ---------------------------------------------
+
+from app.services.basket import (  # noqa: E402
+    hidden_pack_unit,
+    same_pack,
+    whole_packs,
+)
+from app.services.basket_match import (  # noqa: E402
+    Candidate,
+    synonym_alternatives,
+)
+
+# key: (name_he, unit_qty, unit_type, is_weighted, {store attr: price})
+_R3_ITEMS: dict[str, tuple[str, str | None, str | None, bool, dict[str, str]]] = {
+    # B1 sells a real six-pack SKU; A1 only single bottles.
+    "togo": ("שישיה מים מינרליים TOGO", "9", "ליטר", False, {"b1": "16.90"}),
+    "water15": ("מים מינרליים נביעות", "1.5", "ליטר", False, {"a1": "2.90"}),
+    # A 6 x 1.5 L pack whose name hides its count, at the online store only.
+    "water9": ("מים מינרליים עין גדי", "9", "ליטר", False, {"b_online": "15.90"}),
+    # Lamp oil is the only 1 L "שמן זית"; the edible oil comes in 750 ml.
+    "lamp": (
+        "שמן זית למאור 1ליטר",
+        "1",
+        "ליטר",
+        False,
+        {"a1": "14.90", "b1": "19.90"},
+    ),
+    "olive750": (
+        "שמן זית כתית מעולה 750 מל",
+        "750",
+        "מיליליטר",
+        False,
+        {"a1": "29.70", "b1": "39.90"},
+    ),
+    # A drugstore (B1) sells face milk and micellar water, no milk.
+    "milk": ("חלב טרי 3% 1 ליטר", "1", "ליטר", False, {"a1": "6.70"}),
+    "face_milk": (
+        "חלב פנים גאלאטה קונפורט",
+        "200",
+        "מיליליטר",
+        False,
+        {"b1": "140.00"},
+    ),
+    "micellar": ("מים מיסלריים ויטמין700מל", "700", "מיליליטר", False, {"b1": "40.80"}),
+    # names-2: B1 spells the tuna with its size glued to the last word.
+    "tuna": ("טונה סטארקיסט במים", "640", "גרם", False, {"a1": "24.90"}),
+    "tuna_glued": ("טונה סטארקיסט במים4*160ג", "640", "גרם", False, {"b1": "25.90"}),
+    # "קולה": B1's only "קולה ..." name is the zero one; it sells Coca-Cola as well.
+    "rc": ("קולה אר סי 1.5 ליטר", "1.5", "ליטר", False, {"a1": "4.90"}),
+    "zero": ("קולה זירו 1ליטר בודד", "1", "ליטר", False, {"b1": "6.80"}),
+    "coca": ("קוקה-קולה בקבוק 1.5", "1.5", "ליטר", False, {"b1": "8.30"}),
+}
+
+
+@pytest.fixture
+def z_world(db_session: Session, world: World) -> RWorld:
+    s = db_session
+    codes = {key: f"72900050{n:05d}" for n, key in enumerate(_R3_ITEMS)}
+    for key, (name, qty, unit, weighted, _) in _R3_ITEMS.items():
+        s.add(
+            Product(
+                barcode=codes[key],
+                item_type=1,
+                name_he=name,
+                unit_qty=None if qty is None else D(qty),
+                unit_type=unit,
+                is_weighted=weighted,
+            )
+        )
+    s.flush()
+    for key, (*_, prices) in _R3_ITEMS.items():
+        for attr, price in prices.items():
+            s.add(_price(getattr(world, attr), codes[key], price))
+    s.flush()
+    s.execute(text("REFRESH MATERIALIZED VIEW current_prices"))
+    return RWorld(base=world, codes=codes)
+
+
+def test_r3_pack_word_count_is_packs_without_unit(
+    db_session: Session, z_world: RWorld
+) -> None:
+    """#48: "3 שישיות מים" (qty 3, no unit, as the proxy sends it) is three six-packs
+    where a store sells the six-pack, and 18 bottles where it sells single ones."""
+    w, c = z_world.base, z_world.codes
+    lines = _lines(db_session, [_q("שישיות מים", "3")])
+    b1, a1 = lines[w.b1][0], lines[w.a1][0]
+    assert (b1.barcode, b1.qty, b1.line_total) == (c["togo"], D("3"), D("50.70"))
+    assert (a1.barcode, a1.qty) == (c["water15"], D("18"))
+    # A 9 L drink is a six-pack whose name hides its count: 3 packs, not 18.
+    (online,) = lines[w.b_online]
+    assert (online.barcode, online.qty) == (c["water9"], D("3"))
+
+
+def test_r3_olive_oil_is_never_lamp_oil(db_session: Session, z_world: RWorld) -> None:
+    """Lamp / candle oil never stands in for olive oil, and 1 L is one 750 ml bottle
+    (the closest whole number of packs), not two."""
+    w, c = z_world.base, z_world.codes
+    lines = _lines(db_session, [_q("שמן זית", "1000", "ml")])
+    for store in (w.a1, w.b1):
+        (line,) = lines[store]
+        assert (line.barcode, line.qty) == (c["olive750"], D("1")), store
+    (line,) = _lines(db_session, [_q("שמן זית למאור")])[w.a1]
+    assert line.barcode == c["lamp"]
+
+
+def test_r3_food_words_never_match_body_care(
+    db_session: Session, z_world: RWorld
+) -> None:
+    """A drugstore never prices face milk for "חלב" or micellar water for "מים"; asked
+    for, they still match."""
+    w, c = z_world.base, z_world.codes
+    lines = _lines(db_session, [_q("חלב")])
+    assert c["face_milk"] not in {ln.barcode for ls in lines.values() for ln in ls}
+    # B1's only "מים" product named like the item is micellar water: missing there.
+    lines = _lines(db_session, [_q("מים")])
+    assert lines[w.a1][0].barcode == c["water15"]
+    assert w.b1 not in lines
+    (line,) = _lines(db_session, [_q("חלב פנים")])[w.b1]
+    assert line.barcode == c["face_milk"]
+
+
+def test_r3_word_glued_to_its_size_matches(
+    db_session: Session, z_world: RWorld
+) -> None:
+    """names-2: "טונה סטארקיסט במים" finds "...במים4*160ג" (a digit ends the word)."""
+    import re
+
+    w, c = z_world.base, z_world.codes
+    (line,) = _lines(db_session, [_q("טונה סטארקיסט במים")])[w.b1]
+    assert (line.barcode, line.match) == (c["tuna_glued"], "similar")
+    pat = query_patterns("במים")
+    assert pat is not None and re.search(pat.tokens[0], "טונה במים4*160ג")
+    assert not re.search(pat.tokens[0], "טונה במימי")
+
+
+def test_r3_whole_packs_and_same_size_pack() -> None:
+    """Amounts buy the closest whole number of packs; a substitute of the reference's
+    very size shares its hidden pack count ("מים מינרלים טבעיים" 9 L for "מי עדן 6")."""
+    assert [whole_packs(r) for r in (0.4, 0.83, 1.33, 1.5, 2.0, 2.4)] == [
+        1,
+        1,
+        1,
+        2,
+        2,
+        2,
+    ]
+    ref = ProductShape(False, "v", 9000.0, 6)
+    hidden = ProductShape(False, "v", 9000.0, 1)
+    assert same_pack(hidden, ref) == ProductShape(False, "v", 9000.0, 6)
+    assert same_pack(ProductShape(False, "v", 1500.0, 1), ref).pack == 1
+    assert same_pack(hidden, ProductShape(False, "v", 9000.0, 1)).pack == 1
+    shape = ProductShape(False, "v", 9000.0, 6)
+    # Three of a six-pack SKU, with or without unit "unit"; 6 pieces of it are one.
+    assert priced_qty(D("3"), None, shape, pieces=True, packs=True) == 3
+    assert priced_qty(D("3"), "unit", shape, pieces=True, packs=True) == 3
+    assert priced_qty(D("6"), None, same_pack(hidden, ref), pieces=True) == 1
+    assert pack_count("מים מינרליים נביעות", D("9"), "ליטר") == 6
+    jug = ProductShape(False, "v", 6000.0, 1)
+    assert hidden_pack_unit(Candidate("x", D("9"), False, qty_factor=6), jug)
+    assert not hidden_pack_unit(Candidate("x", D("9"), False, qty_factor=1), jug)
+
+
+def test_r3_plain_cola_over_zero(db_session: Session, z_world: RWorld) -> None:
+    """#16: "קולה" at a store whose only "קולה ..." name is zero gets its Coca-Cola.
+    Round 3: "קולה" is Coca-Cola first; RC only fills a store without it (similar)."""
+    w, c = z_world.base, z_world.codes
+    lines = _lines(db_session, [_q("קולה")])
+    assert (lines[w.a1][0].barcode, lines[w.a1][0].match) == (c["rc"], "similar")
+    assert (lines[w.b1][0].barcode, lines[w.b1][0].match) == (c["coca"], "exact")
+    assert synonym_alternatives("קוקה קולה") == []
+
+
+# --- Round 3 fixes (family list, 2026-12-05) ---------------------------------------------
+
+from app.services.basket import (  # noqa: E402
+    Slot,
+    city_found,
+    priced_store_count,
+    singular_head,
+    sized_slot,
+)
+from app.services.basket_match import preferred_query  # noqa: E402
+from app.services.offers import in_range_store_ids  # noqa: E402
+
+_R4_ITEMS: dict[str, tuple[str, str | None, str | None, bool, dict[str, str]]] = {
+    # (1) A six-pack filed at its bottle size; B1 sells single bottles of that size.
+    "soda_six": ("שישיית סודה", "1.5", "ליטר", False, {"a1": "12.10"}),
+    "soda15": ("סודה 1.5 ליטר", "1.5", "ליטר", False, {"b1": "3.00"}),
+    # (2) A coupon at 0.10 and a stray 0.20 row are never the item.
+    "coupon": ("קופון ספרייט שישייה ב19.99ש", None, None, False, {"b1": "0.10"}),
+    "sprite_cheap": ("שישיית ספרייט מבצע", "9", "ליטר", False, {"a1": "0.20"}),
+    "sprite15": ("ספרייט 1.5 ליטר", "1.5", "ליטר", False, {"a1": "8.20", "b1": "8.30"}),
+    # (3) One egg is from a carton, never frozen poached eggs.
+    "eggs12": ("ביצים 12 יח L", "12", "יחידות", False, {"a1": "13.10"}),
+    "poached": ("ביצות עלומות קפואות", "200", "גרם", False, {"b1": "33.90"}),
+    "tp32": ("נייר טואלט 32 גלילים", "32", "יחידות", False, {"a1": "39.90"}),
+    # (4) Baby oil is body oil for babies; a brand-first name stands in.
+    "baby_oil": ("שמן גוף לתינוק עם קמומיל", "500", "מיליליטר", False, {"a1": "16.90"}),
+    "johnson": ("גונסון בייבי שמן 500 מל", "500", "מיליליטר", False, {"b1": "30.90"}),
+    # (5) A count glued before the word.
+    "diapers42": ("42טיטולים פרימיום שלב 3", "42", "יחידות", False, {"b1": "29.90"}),
+    # (6) A premium jar far above the store's other tuna.
+    "tuna_ref": (
+        "טונה ריו מרה בשמן זית",
+        "240",
+        "גרם",
+        False,
+        {"a1": "28.80", "b_online": "29.90"},
+    ),
+    "tuna_jar": ("טונה לבנה בשמן זית", "220", "גרם", False, {"b1": "52.90"}),
+    "tuna_can": ("טונה בשמן זית 160 גר", "160", "גרם", False, {"b1": "12.90"}),
+    "tuna_light": ("טונה בהירה בשמן", "140", "גרם", False, {"b1": "6.90"}),
+    "tuna_4": ("טונה בהירה רביעייה", "560", "גרם", False, {"b1": "14.90"}),
+    "tuna_salad": ("סלט טונה", "160", "גרם", False, {"b1": "7.00"}),
+    # (7) 500 g of salmon: a weighed fillet, not five 100 g smoked packs.
+    "salmon_smoked": (
+        "סלמון מעושן 100 גרם",
+        "100",
+        "גרם",
+        False,
+        {"a1": "21.90", "b1": "21.90"},
+    ),
+    "salmon_can": ("סלמון אטלנטי", "120", "גרם", False, {"a1": "9.90"}),
+    "salmon_fillet": ("פילה סלמון טרי", "1", "קילוגרם", True, {"b1": "99.90"}),
+    "cheese200": ("גבינה צהובה פרוסה", "200", "גרם", False, {"a1": "18.90"}),
+    "cheese400": ("גבינה צהובה 400 גר", "400", "גרם", False, {"b1": "28.90"}),
+    # (8) Plain "כרוב" is white cabbage.
+    "cabbage_red": ("כרוב אדום", "1", "קילוגרם", True, {"a1": "6.90", "b1": "6.90"}),
+    "cabbage_white": ("כרוב לבן", "1", "קילוגרם", True, {"a1": "4.90"}),
+    "sprouts": (
+        "כרוב ניצנים 800 גר סנפרוסט",
+        "800",
+        "גרם",
+        False,
+        {"a1": "23.90", "b1": "23.90", "b_online": "23.90"},
+    ),
+    # (8) "קולה" is Coca-Cola; Pepsi asked for stays Pepsi.
+    "coke15": ("קוקה קולה 1.5 ליטר", "1.5", "ליטר", False, {"a1": "8.20"}),
+    "coke1": ("קוקה קולה 1ליטר בודד", "1", "ליטר", False, {"b1": "7.50"}),
+    "rc": ("קולה אר סי 1.5 ליטר", "1.5", "ליטר", False, {"a1": "4.90", "b1": "4.90"}),
+    "pepsi": ("פפסי קולה 1.5 ליטר", "1.5", "ליטר", False, {"a1": "6.90"}),
+    "coke_six": (
+        "קוקה קולה 1.75 ליטר מארז שישייה",
+        "10.5",
+        "ליטר",
+        False,
+        {"b1": "45.90"},
+    ),
+    "rc_six": ("קולה אר סי שישייה", "9", "ליטר", False, {"a1": "19.90"}),
+    # (8) Laundry gel for "נוזל כביסה"; "מגבות נייר" for "נייר מגבת".
+    "gel": ("ג'ל כביסה מרוכז 1.5ל", "1.5", "ליטר", False, {"a1": "29.90"}),
+    "towels": ("מגבות נייר 6 גלילים", "6", "יחידות", False, {"a1": "13.90"}),
+}
+
+
+@pytest.fixture
+def r4_world(db_session: Session, world: World) -> RWorld:
+    s = db_session
+    codes = {key: f"72900060{n:05d}" for n, key in enumerate(_R4_ITEMS)}
+    for key, (name, qty, unit, weighted, _) in _R4_ITEMS.items():
+        s.add(
+            Product(
+                barcode=codes[key],
+                item_type=1,
+                name_he=name,
+                unit_qty=None if qty is None else D(qty),
+                unit_type=unit,
+                is_weighted=weighted,
+            )
+        )
+    s.flush()
+    for key, (*_, prices) in _R4_ITEMS.items():
+        for attr, price in prices.items():
+            s.add(_price(getattr(world, attr), codes[key], price))
+    s.flush()
+    s.execute(text("REFRESH MATERIALIZED VIEW current_prices"))
+    return RWorld(base=world, codes=codes)
+
+
+def test_r4_six_pack_at_bottle_size_is_six_bottles(
+    db_session: Session, r4_world: RWorld
+) -> None:
+    """(1) Four "שישיות סודה" where the reference six-pack is filed at 1.5 L: 24 single
+    1.5 L bottles at a store without the pack, not 4."""
+    w, c = r4_world.base, r4_world.codes
+    lines = _lines(db_session, [_q("שישיות סודה", "4")])
+    (b1,) = lines[w.b1]
+    assert (b1.barcode, b1.qty, b1.line_total) == (c["soda15"], D("24"), D("72.00"))
+    (a1,) = lines[w.a1]
+    assert (a1.barcode, a1.qty) == (c["soda_six"], D("4"))
+    ref = ProductShape(False, "v", 1500.0, 6)
+    bottle = ProductShape(False, "v", 1500.0, 1)
+    assert same_pack(bottle, ref) == bottle
+
+
+def test_r4_coupons_and_token_prices_are_never_items(
+    db_session: Session, r4_world: RWorld
+) -> None:
+    """(2) "קופון ספרייט שישייה" at 0.10 and any row under 0.50 never stand in."""
+    w, c = r4_world.base, r4_world.codes
+    lines = _lines(db_session, [_q("שישית ספרייט")])
+    for store in (w.a1, w.b1):
+        (line,) = lines[store]
+        assert (line.barcode, line.qty) == (c["sprite15"], D("6")), store
+
+
+def test_r4_one_egg_is_from_a_carton(db_session: Session, r4_world: RWorld) -> None:
+    """(3) "ביצה" finds "ביצים", never "ביצות עלומות"; two eggs are one carton."""
+    w, c = r4_world.base, r4_world.codes
+    assert word_forms("ביצה") == ("ביצה", "ביצים", "ביצי")
+    lines = _lines(db_session, [_q("ביצה", "2", "unit")])
+    (a1,) = lines[w.a1]
+    assert (a1.barcode, a1.qty) == (c["eggs12"], D("1"))
+    assert w.b1 not in lines
+    assert singular_head("ביצה") and not singular_head("טיטולים")
+    assert not singular_head("מגבוני תינוק")
+    assert not singular_head("נייר טואלט")
+    # A small count of another head stays packs: two 32-roll packs, not one.
+    (tp,) = _lines(db_session, [_q("נייר טואלט", "2", "unit")])[w.a1]
+    assert (tp.barcode, tp.qty) == (c["tp32"], D("2"))
+
+
+def test_r4_baby_oil_is_body_oil(db_session: Session, r4_world: RWorld) -> None:
+    """(4) "שמן תינוקות" keeps "שמן גוף לתינוק" (a care word that fits a baby product)
+    and takes a brand-first name as a substitute; a fallback never keeps only a
+    qualifier or a brand."""
+    w, c = r4_world.base, r4_world.codes
+    lines = _lines(db_session, [_q("שמן תינוקות")])
+    assert (lines[w.a1][0].barcode, lines[w.a1][0].match) == (c["baby_oil"], "exact")
+    assert (lines[w.b1][0].barcode, lines[w.b1][0].match) == (c["johnson"], "similar")
+    assert reduced_queries("בייבי שמן") == []
+    assert reduced_queries("ג'ונסון שמן") == []
+    assert reduced_queries("תחליב כביסה") == []
+
+
+def test_r4_count_glued_before_a_word(db_session: Session, r4_world: RWorld) -> None:
+    """(5) "טיטולים שלב 3" finds "42טיטולים פרימיום שלב 3"."""
+    import re
+
+    w, c = r4_world.base, r4_world.codes
+    (line,) = _lines(db_session, [_q("טיטולים שלב 3")])[w.b1]
+    assert line.barcode == c["diapers42"]
+    pat = query_patterns("טיטולים")
+    assert pat is not None and re.search(pat.tokens[0], "42טיטולים פרימיום")
+    assert re.search(pat.prefix, "42טיטולים פרימיום")
+    assert not re.search(pat.tokens[0], "בטיטולים")
+
+
+def test_r4_premium_jar_never_stands_in(db_session: Session, r4_world: RWorld) -> None:
+    """(6) A store without the reference tuna gets a can at a normal price per gram, not
+    the ₪52.90 jar whose size is closest."""
+    w, c = r4_world.base, r4_world.codes
+    lines = _lines(db_session, [_q("טונה")])
+    assert lines[w.a1][0].barcode == c["tuna_ref"]
+    (b1,) = lines[w.b1]
+    assert (b1.barcode, b1.match) == (c["tuna_can"], "similar")
+
+
+def test_r4_amounts_prefer_weighed_and_round_down(
+    db_session: Session, r4_world: RWorld
+) -> None:
+    """(7) 500 g of salmon is half a kilo of fillet where it is weighed, never five
+    smoked packs; 500 g of cheese is two 200 g packs (as the 400 g pack elsewhere);
+    frozen produce is a variant."""
+    import re
+
+    w, c = r4_world.base, r4_world.codes
+    lines = _lines(db_session, [_q("סלמון", "500", "g"), _q("גבינה צהובה", "500", "g")])
+    salmon_b1, cheese_b1 = lines[w.b1]
+    assert (salmon_b1.barcode, salmon_b1.qty) == (c["salmon_fillet"], D("0.5"))
+    salmon_a1, cheese_a1 = lines[w.a1]
+    assert salmon_a1.barcode == c["salmon_can"]
+    assert (cheese_a1.barcode, cheese_a1.qty) == (c["cheese200"], D("2"))
+    assert (cheese_b1.barcode, cheese_b1.qty) == (c["cheese400"], D("1"))
+    assert [whole_packs(r) for r in (0.5, 1.5, 2.5, 3.5, 2.6)] == [1, 2, 2, 3, 3]
+    pat = query_patterns("תותים")
+    assert pat is not None and pat.demote is not None
+    assert re.search(pat.demote, "תות שדה קפוא 500גר")
+    assert re.search(pat.demote, "תות שדה מוקפא")
+    frozen = query_patterns("תותים קפואים")
+    assert frozen is not None
+    assert not re.search(frozen.demote or "^$", "תות שדה קפוא 500גר")
+
+
+def test_r4_synonyms_and_preferred_names(db_session: Session, r4_world: RWorld) -> None:
+    """(8) Plain "כרוב" is white cabbage; "שישית קולה" is Coca-Cola (six bottles where
+    no Coca-Cola six-pack is sold), "פפסי קולה" stays Pepsi; laundry gel and paper
+    towels answer their other names."""
+    w, c = r4_world.base, r4_world.codes
+    (a1,) = _lines(db_session, [_q("כרוב")])[w.a1]
+    assert a1.barcode == c["cabbage_white"]
+    lines = _lines(db_session, [_q("שישית קולה")])
+    assert (lines[w.b1][0].barcode, lines[w.b1][0].match) == (c["coke_six"], "exact")
+    assert (lines[w.a1][0].barcode, lines[w.a1][0].qty) == (c["coke15"], D("6"))
+    (a1,) = _lines(db_session, [_q("פפסי קולה")])[w.a1]
+    assert (a1.barcode, a1.match) == (c["pepsi"], "exact")
+    assert preferred_query("קולה") == "קוקה קולה"
+    assert preferred_query("שישית קולה") == "שישית קוקה קולה"
+    assert preferred_query("קולה 1.5 ליטר") == "קוקה קולה 1.5 ליטר"
+    assert preferred_query("פפסי קולה") is None
+    assert preferred_query("קוקה קולה") is None
+    lines = _lines(db_session, [_q("נוזל כביסה"), _q("נייר מגבת")])
+    assert [ln.barcode for ln in lines[w.a1]] == [c["gel"], c["towels"]]
+
+
+def test_r4_size_in_the_name_is_an_amount(
+    db_session: Session, r4_world: RWorld
+) -> None:
+    """(9) "קוקה קולה 1.5 ליטר" without a unit is priced like 1500 ml (two 1 L bottles
+    where only those are sold), and six of them like 9 L."""
+    w, c = r4_world.base, r4_world.codes
+    for qty, a1_qty, b1_qty in (("1", "1", "2"), ("6", "6", "9")):
+        lines = _lines(db_session, [_q("קוקה קולה 1.5 ליטר", qty)])
+        assert (lines[w.a1][0].barcode, lines[w.a1][0].qty) == (c["coke15"], D(a1_qty))
+        assert (lines[w.b1][0].barcode, lines[w.b1][0].qty) == (c["coke1"], D(b1_qty))
+    slot = sized_slot(Slot(None, "קוקה קולה 1.5 ליטר", D("6")))
+    assert (slot.qty, slot.unit) == (D("9000.0"), "ml")
+    # A pack word, a bare number or an explicit unit is left alone.
+    for q, unit in (
+        ("שישיית מים 1.5 ליטר", None),
+        ("קולה 1.5", None),
+        ("חלב 1 ליטר", "unit"),
+    ):
+        slot = Slot(None, q, D("2"), unit)
+        assert sized_slot(slot) == slot
+
+
+def test_r4_stores_in_range_and_unknown_city(
+    db_session: Session, r4_world: RWorld
+) -> None:
+    """(11) A branch without current prices is not counted; a city nobody knows says
+    so (city_found False), a known one True, a point request leaves it out."""
+    w = r4_world.base
+    assert priced_store_count(db_session, [w.a1, w.b1, w.empty]) == 2
+    result = compute_basket(db_session, [_q("ביצים")], _loc(), [])
+    in_range = in_range_store_ids(db_session, _loc())
+    assert w.empty in in_range
+    # A1, B1 and the online store; the empty branch is in range but not counted.
+    assert result.stores_in_range == len(in_range) - 1 == 3
+    assert result.city_found is None
+    unknown = LocationFilter(city="עיר שלא קיימת", channels=("store",))
+    result = compute_basket(db_session, [_q("ביצים")], unknown, [])
+    assert (result.stores, result.city_found) == ([], False)
+    assert city_found(db_session, LocationFilter(city="ירושלים")) is True
+
+
+# --- Round 3, cycle 2 (bread counts, sized water, other spellings) ----------------------
+
+from app.services.basket import bag_of_pieces, piece_grams  # noqa: E402
+from app.services.basket_match import token_forms, without_containers  # noqa: E402
+
+_R5_ITEMS: dict[str, tuple[str, str | None, str | None, str | None, dict[str, str]]] = {
+    # (name, unit_qty, unit_type, alt_names, prices)
+    "rolls": (
+        "לחמניות אנג'ל 6 יחיד",
+        "450",
+        "גרם",
+        "6 לחמניות רכות אנגל | לחמניות בשקית 6*75 גרם",
+        {"a1": "10.90"},
+    ),
+    "pita": (
+        "פיתות 500גר פרו",
+        "500",
+        "גרם",
+        "שמיניית פיתות פרו | 8פיתות פרו חלבון500 אנגל",
+        {"a1": "19.90"},
+    ),
+    # A bag whose spellings give no count: about seven 70 g pitas.
+    "pita_plain": ("פיתה לבנה", "500", "גרם", None, {"b1": "9.90"}),
+    # Mineral water: both spellings; B1 sells no single 1.5 L plain bottle.
+    "water15": ("מים מינרליים נביעות", "1.5", "ליטר", None, {"a1": "2.90"}),
+    "water_mini6": ("מים מינרלים מי עדן 6", "1.98", "ליטר", None, {"a1": "14.90"}),
+    "water_six": (
+        "מים מינרלים מי עדן 6",
+        "9",
+        "ליטר",
+        "מי עדן 6*1.5 ליטר",
+        {"b1": "16.50"},
+    ),
+    "water_1l": ("מים מינרליים פרייה 1", "1", "ליטר", None, {"b1": "10.90"}),
+    "water_flav": (
+        "נביעות+ מים מינרליים",
+        "1.5",
+        "ליטר",
+        "נביעות+טעם תפוח 1.5 ליטר",
+        {"b1": "10.50"},
+    ),
+    "hot_bottle": ("בקבוק מים חמים", None, None, None, {"b1": "19.90"}),
+    # Nutrilon stage 1 under a name without its words; only another chain spells them.
+    "nutrilon": (
+        "תרכובת מזון לתינוקות",
+        "800",
+        "גרם",
+        "נוטרילון שלב 1 800 גרם",
+        {"a1": "59.90", "b1": "64.90"},
+    ),
+    # An alt-only match never hides a synonym's name match ("סבון כלים").
+    "dish_alt": (
+        "פלמוליב כלים שקוף",
+        "750",
+        "מיליליטר",
+        "פלמוליב סבון כלים",
+        {"a1": "15.90"},
+    ),
+    "dish_liquid": ("נוזל כלים 750 מל", "750", "מיליליטר", None, {"a1": "6.90"}),
+    "dish_soap": ("סבון כלים", "1", "ליטר", None, {"b1": "8.90"}),
+    # The spelling with the words and nothing else is the item; a topping bar that only
+    # shares them (sold more widely) is not.
+    "slim": (
+        "מרבה סלים דליס שוקול",
+        "120",
+        "גרם",
+        "סלים דליס חטיף דגנים | שוקולד חלב סלים דליס",
+        {"a1": "12.90"},
+    ),
+    "slim_topping": (
+        "סלים דליס טופינג אגו",
+        "90",
+        "גרם",
+        "חטיף דגנים סלים דליס שוקולד חלב ואגוזי לוז",
+        {"a1": "12.90", "b1": "13.90", "b_online": "13.90"},
+    ),
+}
+
+
+@pytest.fixture
+def r5_world(db_session: Session, world: World) -> RWorld:
+    s = db_session
+    codes = {key: f"72900070{n:05d}" for n, key in enumerate(_R5_ITEMS)}
+    for key, (name, qty, unit, alt, _) in _R5_ITEMS.items():
+        s.add(
+            Product(
+                barcode=codes[key],
+                item_type=1,
+                name_he=name,
+                unit_qty=None if qty is None else D(qty),
+                unit_type=unit,
+                is_weighted=False,
+                alt_names=alt,
+            )
+        )
+    s.flush()
+    for key, (*_, prices) in _R5_ITEMS.items():
+        for attr, price in prices.items():
+            s.add(_price(getattr(world, attr), codes[key], price))
+    s.flush()
+    s.execute(text("REFRESH MATERIALIZED VIEW current_prices"))
+    return RWorld(base=world, codes=codes)
+
+
+def test_r5_bread_counts_are_pieces(db_session: Session, r5_world: RWorld) -> None:
+    """Six rolls are one bag of six, ten pitas two bags of eight, five pitas one bag:
+    the count comes from another chain's spelling or, failing that, the bag's weight."""
+    w, c = r5_world.base, r5_world.codes
+    lines = _lines(
+        db_session, [_q("לחמניות", "6"), _q("פיתות", "10"), _q("פיתה", "5", "unit")]
+    )
+    rolls, pitas, pita = lines[w.a1]
+    assert (rolls.barcode, rolls.qty) == (c["rolls"], D("1"))
+    assert (pitas.barcode, pitas.qty) == (c["pita"], D("2"))
+    assert (pita.barcode, pita.qty) == (c["pita"], D("1"))
+    pitas_b1, pita_b1 = lines[w.b1]
+    assert (pitas_b1.barcode, pitas_b1.qty) == (c["pita_plain"], D("2"))
+    assert (pita_b1.barcode, pita_b1.qty) == (c["pita_plain"], D("1"))
+    # A small count of pitas or rolls is pieces too: one bag each.
+    few = _lines(db_session, [_q("פיתות", "3"), _q("לחמניות", "2")])[w.a1]
+    assert [(ln.barcode, ln.qty) for ln in few] == [
+        (c["pita"], D("1")),
+        (c["rolls"], D("1")),
+    ]
+    assert singular_head("פיתה") and singular_head("לחמניה")
+    assert piece_grams("פיתות") == 70.0 and piece_grams("לחם") is None
+    bag = ProductShape(False, "m", 500.0, 1)
+    assert bag_of_pieces(bag, 70.0) == ProductShape(False, "m", 500.0, 7)
+    assert bag_of_pieces(bag, None) == bag
+    assert pack_count("לחמניות אנג'ל 6 יחיד", D("450"), "גרם") == 6
+    assert pack_count("8פיתות פרו חלבון500 אנגל", D("500"), "גרם") == 8
+    assert pack_count("שמיניית פיתות פרו", D("500"), "גרם") == 8
+    # Another chain's count is read for goods sold by weight only.
+    assert product_shape("פיתות פרו", D("500"), "גרם", False, "8פיתות פרו").pack == 8
+    assert product_shape("סודה", D("1.5"), "ליטר", False, "סודה 6*1.5").pack == 1
+    wipes = product_shape("מגבונים", D("224"), "יחידות", False, "מגבונים 56*4")
+    assert wipes.pack == 1
+
+
+def test_r5_sized_water_is_that_bottle(db_session: Session, r5_world: RWorld) -> None:
+    """ "מים מינרלים 1.5 ליטר" x 6 is six 1.5 L bottles ("מינרלים" finds "מינרליים"),
+    or one six-pack of them where no single bottle is sold; never five 6 x 330 ml packs,
+    nine 1 L bottles, flavoured water or a hot-water bottle. "6 בקבוקי מים" is water."""
+    w, c = r5_world.base, r5_world.codes
+    for q in ("מים מינרלים 1.5 ליטר", "בקבוקי מים מינרלים 1.5 ליטר"):
+        lines = _lines(db_session, [_q(q, "6")])
+        (a1,) = lines[w.a1]
+        assert (a1.barcode, a1.qty, a1.line_total) == (c["water15"], D("6"), D("17.40"))
+        (b1,) = lines[w.b1]
+        assert (b1.barcode, b1.qty) == (c["water_six"], D("1")), q
+    # One bottle never buys a pack: B1 sells no plain 1.5 L bottle, so two 1 L ones
+    # (not the six-pack, the flavoured bottle or the hot-water bottle); A1 its bottle,
+    # never the 6 x 330 ml pack.
+    lines = _lines(db_session, [_q("מים מינרליים 1.5 ליטר", "1")])
+    (b1,) = lines[w.b1]
+    assert (b1.barcode, b1.qty) == (c["water_1l"], D("2"))
+    assert (lines[w.a1][0].barcode, lines[w.a1][0].qty) == (c["water15"], D("1"))
+    assert without_containers("בקבוקי מים מינרלים 1.5 ליטר") == "מים מינרלים 1.5 ליטר"
+    assert without_containers("בקבוק תינוק") == "בקבוק תינוק"
+    assert token_forms("מינרלים")[:1] == ("מינרלים",)
+    assert "מינרליים" in token_forms("מינרלים")
+
+
+def test_r5_other_spellings_match(db_session: Session, r5_world: RWorld) -> None:
+    """ "נוטרילון שלב 1" finds the product stored as "תרכובת מזון לתינוקות" through
+    another chain's spelling; such a match never hides a synonym's name match."""
+    w, c = r5_world.base, r5_world.codes
+    lines = _lines(
+        db_session,
+        [_q("נוטרילון שלב 1"), _q("סבון כלים"), _q("סלים דליס שוקולד חלב")],
+    )
+    nutrilon, dish, slim = lines[w.a1]
+    assert (slim.barcode, slim.match) == (c["slim"], "exact")
+    assert (nutrilon.barcode, nutrilon.match) == (c["nutrilon"], "exact")
+    assert lines[w.b1][0].barcode == c["nutrilon"]
+    assert (dish.barcode, dish.match) == (c["dish_liquid"], "similar")
+    assert lines[w.b1][1].barcode == c["dish_soap"]
+    assert (lines[w.b1][2].barcode, lines[w.b1][2].match) == (
+        c["slim_topping"],
+        "similar",
     )
